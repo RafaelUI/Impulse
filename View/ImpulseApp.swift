@@ -137,6 +137,18 @@ struct ImpulseApp: App {
                     (NSApp.keyWindow?.firstResponder as? NSTextView)?.applyUnderline()
                 }
                 .keyboardShortcut("u", modifiers: [.command])
+
+                Divider()
+
+                Button("Цитата") {
+                    EditorTarget.editor()?.toggleQuote()
+                }
+                .keyboardShortcut("'", modifiers: [.command, .shift])
+
+                Button("Контрольный список") {
+                    EditorTarget.editor()?.toggleChecklist()
+                }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
             }
         }
     }

@@ -107,7 +107,7 @@ struct ColumnHeaderStrip: View {
                             height: chipH,
                             alignment: .leading
                         )
-                        .glassEffect(.regular, in: .capsule)
+                        .glassEffect(.impulse, in: .capsule)
                         .offset(
                             x: colStartX + chipInset,
                             y: (timelineHeaderHeight - chipH) / 2

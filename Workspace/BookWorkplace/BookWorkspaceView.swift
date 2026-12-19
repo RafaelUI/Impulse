@@ -15,6 +15,7 @@ struct BookWorkspace: View {
     @AppStorage("showChapterLabels") private var showLabels: Bool = false
     @State private var showFilterPopover = false
     @Environment(\.dismiss) private var dismiss
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     enum BookModule: String, CaseIterable, Identifiable {
         case manuscript    = "Рукопись"
@@ -36,17 +37,19 @@ struct BookWorkspace: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            List(BookModule.allCases, selection: $selectedModule) { module in
-                NavigationLink(value: module) {
-                    Label(title: { Text(LocalizedStringKey(module.rawValue)) }, icon: { Image(systemName: module.icon) })
-                        .foregroundStyle(Color("PrimaryText"))
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Color("PrimaryAccent"))
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            WorkspaceSidebar(
+                items: BookModule.allCases,
+                selection: $selectedModule,
+                title: { LocalizedStringKey($0.rawValue) },
+                icon: { $0.icon },
+                project: project
+            )
             .navigationTitle(project.title)
+            .toolbar(removing: .sidebarToggle)
+            .toolbarDivider()
         } detail: {
+            Group {
             if selectedModule == .timeline {
                 TimelineWorkspaceView(project: project, selectedTrack: $selectedTrack)
                     .navigationTitle("")
@@ -83,6 +86,8 @@ struct BookWorkspace: View {
                 }
                 .navigationTitle("")
             }
+            }
+            .toolbarDivider()
         }
         .navigationBarBackButtonHidden(true)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -113,60 +118,56 @@ struct BookWorkspace: View {
                            .padding(.horizontal, 10)
                        }
                        .frame(maxWidth: .infinity)
+                       .glassCapsule()
+                   } else if selectedModule == .manuscript, let chapter = selectedChapter {
+                       EditorToolsGroup(exportText: { chapter.text }, exportName: chapter.title)
                    }
                }
+            .sharedBackgroundVisibility(.hidden)
                ToolbarItem(placement: .navigation) {
-                   Button {
-                       handleBack()
-                   } label: {
-                       Image(systemName: "chevron.backward.circle")
-                           .foregroundStyle(Color("AccentColor"))
-                           .font(.system(size: 20))
-                   }
-                   .buttonStyle(AccentToolbarButtonStyle())
-               }
+                   GlassToolbarGroup {
+                    // Своя прозрачная кнопка вместо системной серой
+                    Button {
+                        withAnimation(.spring(duration: 0.35, bounce: 0.1)) {
+                            columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                        }
+                    } label: {
+                        GlassToolbarIcon("sidebar.left", size: 36, glass: false)
+                    }
+                    .buttonStyle(PressButtonStyle())
+                    .help("Боковая панель")
+                       Button {
+                           handleBack()
+                       } label: {
+                           GlassToolbarIcon("chevron.left", size: 36, glass: false)
+                       }
+                       .buttonStyle(PressButtonStyle())
+                       .help("Назад")
 
-               ToolbarItem(placement: .navigation) {
-                   Button {
-                       showLabels.toggle()
-                   } label: {
-                       ZStack {
-                           Circle()
-                               .fill(Color.white.opacity(0.001))
-                               .frame(width: 30, height: 30)
-                           Circle()
-                               .strokeBorder(showLabels ? Color("AccentColor") : Color("SecondaryText").opacity(0.4), lineWidth: 1.5)
-                               .frame(width: 20, height: 20)
-                           if showLabels {
-                               Image(systemName: "checkmark")
-                                   .font(.system(size: 10, weight: .bold))
-                                   .foregroundStyle(Color("AccentColor"))
+                       if selectedModule == .manuscript {
+                           Button {
+                               showLabels.toggle()
+                           } label: {
+                               GlassToolbarIcon("tag", isActive: showLabels, size: 36, glass: false)
+                           }
+                           .buttonStyle(PressButtonStyle())
+                           .help("Цветные метки")
+
+                           Button {
+                               showFilterPopover = true
+                           } label: {
+                               GlassToolbarIcon("line.3.horizontal.decrease", isActive: ChapterListFilter.isActive, size: 36, glass: false)
+                           }
+                           .buttonStyle(PressButtonStyle())
+                           .help("Фильтр")
+                           .popover(isPresented: $showFilterPopover, arrowEdge: .bottom) {
+                               ChapterFilterPopover()
                            }
                        }
                    }
-                   .buttonStyle(.plain)
-                   .contentShape(Rectangle())
-                   .opacity(selectedModule == .manuscript ? 1 : 0)
-                   .disabled(selectedModule != .manuscript)
+                   .animation(.spring(duration: 0.3, bounce: 0.2), value: selectedModule)
                }
-
-               ToolbarItem(placement: .navigation) {
-                   Button {
-                       showFilterPopover = true
-                   } label: {
-                       Image(systemName: "chevron.down")
-                           .font(.system(size: 11, weight: .semibold))
-                           .foregroundStyle(ChapterListFilter.isActive ? Color("AccentColor") : Color("SecondaryText").opacity(0.6))
-                           .frame(width: 20, height: 20)
-                           .contentShape(Rectangle())
-                   }
-                   .buttonStyle(.plain)
-                   .popover(isPresented: $showFilterPopover, arrowEdge: .bottom) {
-                       ChapterFilterPopover()
-                   }
-                   .opacity(selectedModule == .manuscript ? 1 : 0)
-                   .disabled(selectedModule != .manuscript)
-               }
+               .sharedBackgroundVisibility(.hidden)
 
                ToolbarItem(placement: .automatic) {
                    WorkspaceSearchBar(project: project) { result in
@@ -219,12 +220,16 @@ struct BookWorkspace: View {
                     selectedChapter = chapter
                     selectedModule = .manuscript
                 }
+            } else if (project.characters ?? []).isEmpty {
+                Theme.Palette.background
             } else {
                 placeholderView(icon: "person", text: "Выберите персонажа")
             }
         case .manuscript:
             if let chapter = selectedChapter {
                 ChapterEditorView(chapter: chapter)
+            } else if (project.chapters ?? []).isEmpty {
+                Theme.Palette.background
             } else {
                 placeholderView(icon: "doc.text", text: "Выберите главу")
             }
@@ -237,6 +242,8 @@ struct BookWorkspace: View {
                         set: { locationTabs[location.id] = $0 }
                     )
                 )
+            } else if (project.worldBuilding?.locations ?? []).isEmpty {
+                Theme.Palette.background
             } else {
                 placeholderView(icon: "mappin.and.ellipse", text: "Выберите локацию")
             }

@@ -51,10 +51,10 @@ struct WorkspaceSearchBar: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(Color("Editor"), in: Capsule())
-            .overlay(Capsule().stroke(Color("SecondaryText").opacity(isFocused ? 0.25 : 0), lineWidth: 1))
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+            .glassEffect(.impulse, in: .capsule)
+            .overlay(Capsule().stroke(Color("AccentColor").opacity(isFocused ? 0.35 : 0), lineWidth: 1))
 
             // ── Выпадающие результаты ──────────────────────────────
             .popover(isPresented: $isExpanded, arrowEdge: .bottom) {

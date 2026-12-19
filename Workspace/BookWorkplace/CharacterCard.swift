@@ -35,9 +35,10 @@ struct CharacterListView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { isAddingCharacter = true } label: {
-                    Image(systemName: "plus")
-                        .foregroundStyle(Color("PrimaryText"))
+                    GlassToolbarIcon("plus")
                 }
+                .buttonStyle(PressButtonStyle())
+                .help("Новый персонаж")
                 .popover(isPresented: $isAddingCharacter) {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Новый персонаж")
@@ -67,22 +68,11 @@ struct CharacterListView: View {
                     .padding(18)
                 }
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .overlay {
             if (project.characters ?? []).isEmpty {
-                ZStack {
-                    Color("PrimaryAccent").ignoresSafeArea()
-                    VStack(spacing: 8) {
-                        Image(systemName: "person.2.slash")
-                            .font(.system(size: 36))
-                            .foregroundStyle(Color("SecondaryText").opacity(0.4))
-                        Text("Персонажей пока нет")
-                            .foregroundStyle(Color("SecondaryText"))
-                        Text("Нажмите «+» чтобы добавить первого")
-                            .font(.caption)
-                            .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                    }
-                }
+                EmptyStateView(icon: "person.2.slash", title: "Персонажей пока нет", hint: "Нажмите «+» чтобы добавить первого")
             }
         }
     }
@@ -288,11 +278,14 @@ struct CharacterCardView: View {
                         Label(title: { Text("Удалить персонажа") }, icon: { Image(systemName: "trash") })
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
-                        .foregroundStyle(Color("PrimaryText"))
+                    GlassToolbarIcon("ellipsis")
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Ещё")
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .alert("Удалить персонажа?", isPresented: $showDeleteAlert) {
             Button("Удалить", role: .destructive) { deleteCharacter() }

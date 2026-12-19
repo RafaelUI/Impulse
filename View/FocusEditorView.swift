@@ -114,6 +114,7 @@ struct FocusChapterEditorView: View {
         }
         .onChange(of: chapter.text) { _, _ in
             chapter.updatedAt = Date()
+            ActivityLog.record(chapter.project?.id)
             try? modelContext.save()
         }
     }
@@ -179,30 +180,10 @@ struct FocusSceneEditorView: View {
 
     @ViewBuilder
     private func editorView(scene: ScreenScene) -> some View {
-        let currentText = Binding<String>(
-            get: {
-                guard activeIndex < scene.variations.count else { return "" }
-                return scene.variations[activeIndex].text
-            },
-            set: { newValue in
-                var vars = scene.variations
-                guard activeIndex < vars.count else { return }
-                vars[activeIndex].text = newValue
-                scene.variations = vars
-            }
-        )
-        let currentRTF = Binding<Data>(
-            get: {
-                guard activeIndex < scene.variations.count else { return Data() }
-                return scene.variations[activeIndex].textData
-            },
-            set: { newValue in
-                var vars = scene.variations
-                guard activeIndex < vars.count else { return }
-                vars[activeIndex].textData = newValue
-                scene.variations = vars
-            }
-        )
+        // Редактор привязан к id активной вариации, а не к индексу вкладки
+        let activeVariationID = scene.variationID(at: activeIndex)
+        let currentText: Binding<String> = activeVariationID.map { scene.textBinding(forVariation: $0) } ?? .constant("")
+        let currentRTF: Binding<Data> = activeVariationID.map { scene.rtfBinding(forVariation: $0) } ?? .constant(Data())
 
         // Высота панели: строка + вкладки вариаций
         let barHeight: CGFloat = 60
@@ -227,6 +208,7 @@ struct FocusSceneEditorView: View {
                     horizontalPadding: focusPadding,
                     topPadding: showControls ? barHeight : 16
                 )
+                .id(activeVariationID)
                 .animation(.easeInOut(duration: 0.2), value: showControls)
             }
             .background(Color("Editor"))
@@ -257,10 +239,16 @@ struct FocusSceneEditorView: View {
             }
         }
         .onAppear {
+            scene.materializeVariationsIfNeeded()
             activeIndex = min(scene.activeVariationIndex, max(0, scene.variations.count - 1))
+        }
+        .onChange(of: activeIndex) { _, newIndex in
+            scene.activeVariationIndex = newIndex
+            try? modelContext.save()
         }
         .onChange(of: currentText.wrappedValue) { _, _ in
             scene.updatedAt = Date()
+            ActivityLog.record(scene.project?.id)
             try? modelContext.save()
         }
     }
@@ -312,12 +300,7 @@ struct FocusSceneEditorView: View {
                 try? modelContext.save()
             },
             onDelete: { index in
-                var vars = scene.variations
-                guard vars.count > 1, index < vars.count else { return }
-                vars.remove(at: index)
-                for i in vars.indices { vars[i].title = "Variation \(i + 1)" }
-                scene.variations = vars
-                activeIndex = min(activeIndex, vars.count - 1)
+                activeIndex = scene.removeVariation(at: index, active: activeIndex)
                 try? modelContext.save()
             }
         )

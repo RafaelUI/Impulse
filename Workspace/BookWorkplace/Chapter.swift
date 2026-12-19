@@ -2,9 +2,6 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 
-
-
-
 // MARK: - Chapter Appearances Section
 
 struct ChapterAppearancesSection: View {
@@ -517,9 +514,10 @@ struct ChapterListView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { isAdding = true } label: {
-                        Image(systemName: "plus")
-                            .foregroundStyle(Color("PrimaryText"))
+                        GlassToolbarIcon("plus")
                     }
+                    .buttonStyle(PressButtonStyle())
+                    .help("Новая глава")
                     .popover(isPresented: $isAdding) {
                         VStack(alignment: .leading, spacing: 14) {
                             Text("Новая глава")
@@ -549,6 +547,7 @@ struct ChapterListView: View {
                         .padding(18)
                     }
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .popover(isPresented: Binding(
                 get: { editingChapter != nil },
@@ -610,6 +609,7 @@ struct ChapterListView: View {
                             try? modelContext.save()
                         }
                     )
+                    .help(TextPreview.tooltip(chapter.text, empty: "Глава пуста"))
                     .onDrag {
                         draggingChapterID = chapter.id
                         return NSItemProvider(object: chapter.id.uuidString as NSString)
@@ -651,19 +651,7 @@ struct ChapterListView: View {
 
     @ViewBuilder
     private var emptyChaptersView: some View {
-        ZStack {
-            Color("PrimaryAccent").ignoresSafeArea()
-            VStack(spacing: 8) {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 36))
-                    .foregroundStyle(Color("SecondaryText").opacity(0.4))
-                Text("Глав пока нет")
-                    .foregroundStyle(Color("SecondaryText"))
-                Text("Нажмите + чтобы добавить первую")
-                    .font(.caption)
-                    .foregroundStyle(Color("SecondaryText").opacity(0.6))
-            }
-        }
+        EmptyStateView(icon: "doc.text", title: "Глав пока нет", hint: "Нажмите + чтобы добавить первую")
     }
 
     private func addChapter() {
@@ -748,32 +736,35 @@ struct ChapterEditorView: View {
         .background(Color("Editor"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showPanel.toggle()
+                GlassToolbarGroup {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showPanel.toggle()
+                        }
+                    } label: {
+                        GlassToolbarIcon("sidebar.right", isActive: showPanel, size: 36, glass: false)
                     }
-                } label: {
-                    Image(systemName: showPanel ? "sidebar.right" : "sidebar.right")
-                        .symbolVariant(showPanel ? .fill : .none)
-                        .foregroundStyle(Color("PrimaryText"))
+                    .buttonStyle(PressButtonStyle())
+                    .help("Панель главы")
+
+                    Button {
+                        FocusWindowManager.shared.open(
+                            value: FocusEditorValue(kind: .chapter, id: chapter.id),
+                            modelContainer: modelContext.container
+                        )
+                    } label: {
+                        GlassToolbarIcon("arrow.up.left.and.arrow.down.right", size: 36, glass: false)
+                    }
+                    .buttonStyle(PressButtonStyle())
+                    .help("Открыть в окне фокуса (⌘⇧F)")
+                    .keyboardShortcut("f", modifiers: [.command, .shift])
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    FocusWindowManager.shared.open(
-                        value: FocusEditorValue(kind: .chapter, id: chapter.id),
-                        modelContainer: modelContext.container
-                    )
-                } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .foregroundStyle(Color("PrimaryText"))
-                }
-                .help("Открыть в окне фокуса (⌘⇧F)")
-                .keyboardShortcut("f", modifiers: [.command, .shift])
-            }
+            .sharedBackgroundVisibility(.hidden)
         }
         .onChange(of: chapter.text) { _, newText in
             chapter.updatedAt = Date()
+            ActivityLog.record(chapter.project?.id)
             saveTask?.cancel()
             saveTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(700))
@@ -901,6 +892,7 @@ struct FullscreenChapterEditor: View {
         }
         .onChange(of: chapter.text) { _, _ in
             chapter.updatedAt = Date()
+            ActivityLog.record(chapter.project?.id)
             resetHideTimer()
             saveTask?.cancel()
             saveTask = Task { @MainActor in

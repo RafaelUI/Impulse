@@ -61,9 +61,10 @@ struct WorldBuildingLocationListView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { isAdding = true } label: {
-                    Image(systemName: "plus")
-                        .foregroundStyle(Color("PrimaryText"))
+                    GlassToolbarIcon("plus")
                 }
+                .buttonStyle(PressButtonStyle())
+                .help("Новая локация")
                 .popover(isPresented: $isAdding) {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Новая локация")
@@ -93,22 +94,11 @@ struct WorldBuildingLocationListView: View {
                     .padding(18)
                 }
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .overlay {
             if locations.isEmpty {
-                ZStack {
-                    Color("PrimaryAccent").ignoresSafeArea()
-                    VStack(spacing: 8) {
-                        Image(systemName: "mappin.and.ellipse")
-                            .font(.system(size: 36))
-                            .foregroundStyle(Color("SecondaryText").opacity(0.4))
-                        Text("Локаций пока нет")
-                            .foregroundStyle(Color("SecondaryText"))
-                        Text("Нажмите «+» чтобы добавить первую")
-                            .font(.caption)
-                            .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                    }
-                }
+                EmptyStateView(icon: "mappin.and.ellipse", title: "Локаций пока нет", hint: "Нажмите «+» чтобы добавить первую")
             }
         }
         .onAppear {
@@ -287,11 +277,15 @@ struct WorldBuildingLocationCardView: View {
                         Label(title: { Text("Удалить локацию") }, icon: { Image(systemName: "trash") })
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
+                    GlassToolbarIcon("ellipsis")
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Ещё")
                 .buttonStyle(AccentToolbarButtonStyle())
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .alert("Удалить локацию?", isPresented: $showDeleteAlert) {
             Button("Удалить", role: .destructive) { deleteLocation() }

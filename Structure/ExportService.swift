@@ -48,6 +48,21 @@ enum ExportService {
 
     // MARK: - TXT
 
+    /// Скачать один текст (главу или сцену) как .txt
+    static func exportPlainText(_ text: String, suggestedName: String) {
+        let panel = NSSavePanel()
+        panel.title = NSLocalizedString("export.txt.title", comment: "Save panel title for TXT export")
+        panel.nameFieldStringValue = sanitize(suggestedName.isEmpty ? "Untitled" : suggestedName)
+        panel.allowedContentTypes = [.plainText]
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            showError(error)
+        }
+    }
+
     static func exportAsTXT(_ project: WritingProject) {
         let panel = NSSavePanel()
         panel.title = NSLocalizedString("export.txt.title", comment: "Save panel title for TXT export")

@@ -1,0 +1,335 @@
+import SwiftUI
+
+// MARK: - Сайдбар рабочего пространства
+//
+// Заменяет системный List(selection:): тот красит выделенную строку сплошным
+// AccentColor (жёлтая плашка с белым текстом). Здесь выделение — лёгкая золотая
+// подложка, а золотыми становятся только иконка и текст выбранного пункта.
+
+struct WorkspaceSidebar<Item: Hashable & Identifiable>: View {
+    let items: [Item]
+    @Binding var selection: Item?
+    let title: (Item) -> LocalizedStringKey
+    let icon: (Item) -> String
+    /// Если задан — внизу сайдбара карточка с объёмом, целью и серией.
+    var project: WritingProject? = nil
+
+    var body: some View {
+        VStack(spacing: 0) {
+            sections
+            if let project {
+                ProjectSummaryCard(project: project)
+                    .padding(.horizontal, Theme.Spacing.s - 2)
+                    .padding(.bottom, Theme.Spacing.s)
+            }
+        }
+        .background(Theme.Palette.background.ignoresSafeArea())
+    }
+
+    private var sections: some View {
+        ScrollView {
+            VStack(spacing: 2) {
+                ForEach(items) { item in
+                    SidebarRow(
+                        title: title(item),
+                        icon: icon(item),
+                        isSelected: selection == item
+                    ) {
+                        selection = item
+                    }
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.s - 2)
+            .padding(.vertical, Theme.Spacing.xs)
+        }
+        .scrollIndicators(.never)
+    }
+}
+
+private struct SidebarRow: View {
+    let title: LocalizedStringKey
+    let icon: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Theme.Spacing.s - 2) {
+                Image(systemName: icon)
+                    .symbolVariant(isSelected ? .fill : .none)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textSecondary)
+                    .frame(width: 20)
+                Text(title)
+                    .font(.body.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.Spacing.s - 2)
+            .frame(height: 32)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.small + 2, style: .continuous)
+                    .fill(background)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.small + 2, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .animation(.easeOut(duration: 0.15), value: isSelected)
+    }
+
+    private var background: Color {
+        if isSelected { return Theme.Palette.accent.opacity(0.14) }
+        if isHovered  { return Theme.Palette.textPrimary.opacity(0.05) }
+        return .clear
+    }
+}
+
+// MARK: - Пустое состояние
+//
+// Общий вид для пустых списков. minWidth не даёт словам переноситься по буквам,
+// даже если колонке предложили узкую ширину.
+
+struct EmptyStateView: View {
+    let icon: String
+    let title: LocalizedStringKey
+    var hint: LocalizedStringKey? = nil
+
+    var body: some View {
+        VStack(spacing: Theme.Spacing.xs) {
+            Image(systemName: icon)
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(Theme.Palette.textSecondary.opacity(0.5))
+                .padding(.bottom, Theme.Spacing.xxs)
+            Text(title)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Theme.Palette.textSecondary)
+            if let hint {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(Theme.Palette.textSecondary.opacity(0.7))
+            }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(minWidth: 180)
+        .padding(.horizontal, Theme.Spacing.m)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.Palette.background.ignoresSafeArea())
+    }
+}
+
+// MARK: - Карточка проекта (низ сайдбара)
+
+struct ProjectSummaryCard: View {
+    let project: WritingProject
+
+    @AppStorage private var goal: Int
+    @State private var isEditingGoal = false
+    @State private var draftGoal = ""
+
+    init(project: WritingProject) {
+        self.project = project
+        _goal = AppStorage(wrappedValue: 0, "projectWordGoal.\(project.id.uuidString)")
+    }
+
+    var body: some View {
+        let words = project.totalWordCount
+        let streak = ActivityLog.streak(for: project)
+
+        VStack(alignment: .leading, spacing: Theme.Spacing.s - 2) {
+            Text(project.title.isEmpty ? String(localized: "Без названия") : project.title)
+                .font(.system(.headline, design: .serif))
+                .foregroundStyle(Theme.Palette.textPrimary)
+                .lineLimit(2)
+
+            HStack {
+                if project.type == .screenplay {
+                    Text("\((project.scenes ?? []).count) сцен")
+                } else {
+                    Text("\((project.chapters ?? []).count) глав")
+                }
+                Spacer()
+                Text("\(words) слов")
+            }
+            .font(.caption)
+            .foregroundStyle(Theme.Palette.textSecondary)
+
+            if goal > 0 {
+                let progress = min(Double(words) / Double(goal), 1)
+                ProgressView(value: progress)
+                    .progressViewStyle(.linear)
+                    .tint(Theme.Palette.accent)
+                Text("\(Int((progress * 100).rounded()))% от цели")
+                    .font(.caption)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+            }
+
+            HStack {
+                if streak > 0 {
+                    Label {
+                        Text("\(streak) дн. подряд")
+                    } icon: {
+                        Image(systemName: "flame.fill")
+                    }
+                    .foregroundStyle(Theme.Palette.accent)
+                }
+                Spacer()
+                Button {
+                    draftGoal = goal > 0 ? String(goal) : ""
+                    isEditingGoal = true
+                } label: {
+                    Text(goal > 0 ? "Цель" : "Задать цель")
+                        .padding(.vertical, Theme.Spacing.xxs)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.Palette.accent)
+                .popover(isPresented: $isEditingGoal, arrowEdge: .trailing) {
+                    goalEditor
+                }
+            }
+            .font(.caption.weight(.medium))
+        }
+        .padding(Theme.Spacing.s + 2)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
+                .fill(Theme.Palette.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
+                .strokeBorder(Theme.Palette.border, lineWidth: 1)
+        )
+    }
+
+    private var goalEditor: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("Цель по объёму")
+                .font(.headline)
+                .foregroundStyle(Theme.Palette.textPrimary)
+            TextField("Например, 80 000", text: $draftGoal)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 200)
+                .onSubmit(saveGoal)
+            HStack {
+                if goal > 0 {
+                    Button("Убрать цель") {
+                        goal = 0
+                        isEditingGoal = false
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                }
+                Spacer()
+                Button("Сохранить", action: saveGoal)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(Theme.Spacing.m)
+    }
+
+    private func saveGoal() {
+        goal = Int(draftGoal.filter(\.isNumber)) ?? 0
+        isEditingGoal = false
+    }
+}
+
+// MARK: - Превью текста для подсказок
+
+enum TextPreview {
+    /// Начало текста одной строкой, обрезанное по границе слова с многоточием.
+    static func snippet(_ text: String, limit: Int = 140) -> String {
+        let flat = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard flat.count > limit else { return flat }
+        var cut = String(flat.prefix(limit))
+        if let space = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: space) > limit * 3 / 5 {
+            cut = String(cut[..<space])
+        }
+        return cut.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
+    }
+
+    static func tooltip(_ text: String, empty: LocalizedStringKey) -> Text {
+        let s = snippet(text)
+        return s.isEmpty ? Text(empty) : Text(verbatim: s)
+    }
+}
+
+// MARK: - Дни работы над проектом (для серии)
+//
+// Храним в UserDefaults список дат «yyyy-MM-dd», когда в проекте менялся текст.
+// Дополнительно учитываем даты последних правок глав и сцен.
+
+enum ActivityLog {
+    private static var lastRecorded: [UUID: String] = [:]
+
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private static func key(_ id: UUID) -> String { "activityDays.\(id.uuidString)" }
+
+    static func record(_ projectID: UUID?) {
+        guard let id = projectID else { return }
+        let today = formatter.string(from: Date())
+        guard lastRecorded[id] != today else { return }
+        lastRecorded[id] = today
+
+        var days = UserDefaults.standard.stringArray(forKey: key(id)) ?? []
+        guard !days.contains(today) else { return }
+        days.append(today)
+        if days.count > 400 { days.removeFirst(days.count - 400) }
+        UserDefaults.standard.set(days, forKey: key(id))
+    }
+
+    /// Сколько дней подряд (по сегодня или по вчера включительно) шла работа.
+    static func streak(for project: WritingProject) -> Int {
+        var days = Set(UserDefaults.standard.stringArray(forKey: key(project.id)) ?? [])
+        for date in (project.chapters ?? []).map(\.updatedAt) + (project.scenes ?? []).map(\.updatedAt) {
+            days.insert(formatter.string(from: date))
+        }
+        let calendar = Calendar.current
+        var day = Date()
+        if !days.contains(formatter.string(from: day)) {
+            day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
+        }
+        var count = 0
+        while days.contains(formatter.string(from: day)) {
+            count += 1
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: day) else { break }
+            day = previous
+        }
+        return count
+    }
+}
+
+// MARK: - Сводка по проекту
+
+extension ScreenScene {
+    /// Текст активной вариации (основной текст сцены живёт в вариациях).
+    var activeText: String {
+        let all = variations
+        guard !all.isEmpty else { return text }
+        return all[min(max(activeVariationIndex, 0), all.count - 1)].text
+    }
+}
+
+extension WritingProject {
+    /// Последнее изменение: самая свежая правка главы или сцены, иначе дата создания.
+    var lastEditedAt: Date {
+        let edits = (chapters ?? []).map(\.updatedAt) + (scenes ?? []).map(\.updatedAt)
+        return max(edits.max() ?? createdAt, createdAt)
+    }
+
+    var totalWordCount: Int {
+        let texts = (chapters ?? []).map(\.text) + (scenes ?? []).map(\.activeText)
+        return texts.reduce(0) { $0 + $1.split(whereSeparator: \.isWhitespace).count }
+    }
+}

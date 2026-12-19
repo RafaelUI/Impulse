@@ -23,7 +23,7 @@ struct RichTextEditor: NSViewRepresentable {
     // MARK: makeNSView
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSTextView.scrollableTextView()
+        let scrollView = ImpulseTextView.scrollableTextView()
 
         guard let textView = scrollView.documentView as? NSTextView else {
             return scrollView
@@ -148,6 +148,8 @@ struct RichTextEditor: NSViewRepresentable {
             storage.endEditing()
         }
         textView.typingAttributes[.font] = font
+        // Шрифт, к которому приводится вставленный текст
+        (textView as? ImpulseTextView)?.bodyFont = font
     }
 
     /// Цвет текста редактора. Динамический системный/ассетный цвет, который
@@ -170,6 +172,8 @@ struct RichTextEditor: NSViewRepresentable {
         }
         textView.typingAttributes[.foregroundColor] = color
         textView.insertionPointColor = color
+        // Цвет, к которому приводится вставленный текст
+        (textView as? ImpulseTextView)?.bodyColor = color
     }
 
     private func loadContent(into textView: NSTextView) {

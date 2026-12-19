@@ -4,6 +4,8 @@ import Foundation
 import AuthenticationServices
 import AppKit
 
+// MARK: - Стартовый экран
+
 struct WelcomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \WritingProject.createdAt, order: .reverse) private var projects: [WritingProject]
@@ -14,153 +16,50 @@ struct WelcomeView: View {
     @State private var isShowingSettings = false
     @State private var showSignOutAlert = false
     @State private var showAboutPopover = false
-    @AppStorage("appTheme") private var appTheme: String = "system"
 
-    private var preferredColorScheme: ColorScheme? {
-        switch appTheme {
-        case "light": return .light
-        case "dark":  return .dark
-        default:      return nil
-        }
+    /// Последние изменённые — первыми.
+    private var sortedProjects: [WritingProject] {
+        projects.sorted { $0.lastEditedAt > $1.lastEditedAt }
     }
+
+    private let columns = [
+        GridItem(.adaptive(minimum: 260, maximum: 360), spacing: Theme.Spacing.l)
+    ]
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                Color("PrimaryAccent")
-                    .ignoresSafeArea()
+            VStack(spacing: 0) {
+                GeometryReader { geo in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: Theme.Spacing.xxl)
 
-                VStack(spacing: 60) {
-                    Spacer()
+                            logo(height: geo.size.height)
 
-                    Text("Impulse")
-                        .font(.system(size: 240, weight: .thin, design: .serif))
-                        .foregroundStyle(Color("AccentColor"))
+                            createButton
+                                .padding(.top, Theme.Spacing.l)
 
-                    VStack(spacing: 30) {
-                        // Кнопка создания
-                        Button(action: { isShowingCreateSheet = true }) {
-                            Label(title: { Text("Создать проект") }, icon: { Image(systemName: "plus.circle.fill") })
-                                .frame(width: 260)
-                                .padding()
-                                .overlay(Capsule().stroke(Color("AccentColor"), lineWidth: 5))
-                                .foregroundStyle(Color("AccentColor"))
-                        }
-                        .buttonStyle(.plain)
-
-                        // Выпадающее меню проектов
-                        Menu {
-                            if projects.isEmpty {
-                                Text("Проектов пока нет").disabled(true)
-                            } else {
-                                ForEach(projects) { project in
-                                    Button(project.title) {
-                                        selectedProject = project
-                                    }
-                                }
+                            if !projects.isEmpty {
+                                projectsGrid
+                                    .padding(.top, Theme.Spacing.xxl + Theme.Spacing.s)
                             }
-                        } label: {
-                            Label(title: { Text("Мои проекты") }, icon: { Image(systemName: "chevron.down") })
-                                .frame(width: 260)
-                                .padding()
-                                .overlay(Capsule().stroke(Color("AccentColor"), lineWidth: 5))
-                                .foregroundStyle(Color("AccentColor"))
+
+                            Spacer(minLength: Theme.Spacing.xxl)
                         }
+                        .frame(maxWidth: 1120)
+                        .padding(.horizontal, Theme.Spacing.xxl)
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height)
                     }
-
-                    Spacer()
-
-                    HStack {
-                        // Профиль пользователя (слева)
-                        if signInManager.isSignedIn, let user = signInManager.signedInUser {
-                            HStack(spacing: 8) {
-                                Image(systemName: "person.crop.circle.fill")
-                                    .font(.system(size: 22))
-                                    .foregroundStyle(Color("AccentColor"))
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(user.fullName)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(Color("PrimaryText"))
-                                    Text("iCloud")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(Color("SecondaryText"))
-                                }
-                                Button {
-                                    showSignOutAlert = true
-                                } label: {
-                                    Image(systemName: "rectangle.portrait.and.arrow.right")
-                                        .font(.system(size: 14))
-                                        .foregroundStyle(Color("SecondaryText"))
-                                }
-                                .buttonStyle(.plain)
-                                .help("Выйти из аккаунта")
-                                .alert("account.alert.title", isPresented: $showSignOutAlert) {
-                                    Button("account.alert.signout") {
-                                        signInManager.signOut()
-                                    }
-                                    Button("account.alert.delete", role: .destructive) {
-                                        Task { await signInManager.deleteAccount() }
-                                    }
-                                    Button("account.alert.cancel", role: .cancel) {}
-                                } message: {
-                                    Text("account.alert.message")
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                        } else {
-                            Button {
-                                if let window = NSApp.keyWindow {
-                                    signInManager.signIn(presentingWindow: window)
-                                }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "apple.logo")
-                                        .font(.system(size: 16, weight: .medium))
-                                    Text("Войти через Apple")
-                                        .font(.system(size: 13, weight: .medium))
-                                }
-                                .foregroundStyle(Color("AccentColor"))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .overlay(Capsule().stroke(Color("AccentColor"), lineWidth: 1.5))
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.horizontal, 12)
-                        }
-
-                        Spacer()
-
-                        Button {
-                            showAboutPopover = true
-                        } label: {
-                            Image(systemName: "questionmark.circle")
-                                .foregroundStyle(Color("AccentColor"))
-                                .font(.system(size: 40))
-                        }
-                        .buttonStyle(.plain)
-                        .popover(isPresented: $showAboutPopover, arrowEdge: .top) {
-                            AboutPopoverView()
-                        }
-
-                        Button {
-                            isShowingSettings = true
-                        } label: {
-                            Image(systemName: "gearshape.fill")
-                                .foregroundStyle(Color("AccentColor"))
-                                .font(.system(size: 40))
-                        }
-                        .buttonStyle(.plain)
-                        .padding()
-                    }
+                    .scrollIndicators(.never)
                 }
+
+                bottomBar
             }
-            // Навигация к проекту
+            .background(Theme.Palette.background.ignoresSafeArea())
             .navigationDestination(item: $selectedProject) { project in
                 MainWorkspaceView(project: project)
             }
         }
-        // ✅ Убрали .modelContainer из sheet — он уже есть в environment
         .sheet(isPresented: $isShowingCreateSheet) {
             CreateProjectSheet()
         }
@@ -168,9 +67,226 @@ struct WelcomeView: View {
             SettingsView()
                 .frame(minWidth: 540, minHeight: 480)
         }
-        .preferredColorScheme(preferredColorScheme)
         .background(WindowStyler().frame(width: 0, height: 0))
+    }
 
+    // MARK: Логотип
+
+    /// Размер логотипа следует за высотой окна: крупно в полноэкранном режиме,
+    /// компактно в маленьком окне.
+    private func logo(height: CGFloat) -> some View {
+        Text("Impulse")
+            .font(.system(size: min(max(height * 0.22, 112), 230), weight: .thin, design: .serif))
+            .foregroundStyle(Theme.Palette.accent)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: Создание
+
+    private var createButton: some View {
+        Button {
+            isShowingCreateSheet = true
+        } label: {
+            Label("Создать проект", systemImage: "plus")
+                .font(.title3.weight(.medium))
+                .foregroundStyle(Theme.Palette.accent)
+                .frame(width: 280, height: 52)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(GlassCapsuleButtonStyle(glass: .impulseBackground))
+        .keyboardShortcut("n", modifiers: .command)
+    }
+
+    // MARK: Проекты
+
+    private var projectsGrid: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            Text("Проекты")
+                .textCase(.uppercase)
+                .font(.caption.weight(.semibold))
+                .tracking(0.8)
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .padding(.leading, Theme.Spacing.xxs)
+
+            LazyVGrid(columns: columns, spacing: Theme.Spacing.l) {
+                ForEach(sortedProjects) { project in
+                    ProjectCard(project: project) {
+                        selectedProject = project
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Нижняя панель
+
+    private var bottomBar: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            account
+            Spacer()
+
+            // Обе кнопки — в одной стеклянной капсуле.
+            HStack(spacing: 0) {
+                barButton("questionmark", help: "Справка") {
+                    showAboutPopover = true
+                }
+                .popover(isPresented: $showAboutPopover, arrowEdge: .top) {
+                    AboutPopoverView()
+                }
+
+                barButton("gearshape", help: "Настройки") {
+                    isShowingSettings = true
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.xxs)
+            .glassEffect(.impulseBackground, in: .capsule)
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.l - Theme.Spacing.xxs)
+    }
+
+    /// Кнопка внутри общей стеклянной капсулы: своего стекла нет, зона клика 44×44.
+    private func barButton(_ icon: String, help: LocalizedStringKey,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(Theme.Palette.accent)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressButtonStyle())
+        .help(help)
+    }
+
+    @ViewBuilder
+    private var account: some View {
+        if signInManager.isSignedIn, let user = signInManager.signedInUser {
+            HStack(spacing: Theme.Spacing.s) {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 28))
+                    .foregroundStyle(Theme.Palette.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(user.fullName)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                    Text("iCloud")
+                        .font(.caption)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+                Button {
+                    showSignOutAlert = true
+                } label: {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressButtonStyle())
+                .help("Выйти из аккаунта")
+                .alert("account.alert.title", isPresented: $showSignOutAlert) {
+                    Button("account.alert.signout") {
+                        signInManager.signOut()
+                    }
+                    Button("account.alert.delete", role: .destructive) {
+                        Task { await signInManager.deleteAccount() }
+                    }
+                    Button("account.alert.cancel", role: .cancel) {}
+                } message: {
+                    Text("account.alert.message")
+                }
+            }
+        } else {
+            Button {
+                if let window = NSApp.keyWindow {
+                    signInManager.signIn(presentingWindow: window)
+                }
+            } label: {
+                Label("Войти через Apple", systemImage: "apple.logo")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.Palette.accent)
+                    .padding(.horizontal, Theme.Spacing.l - Theme.Spacing.xxs)
+                    .frame(height: 44)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(GlassCapsuleButtonStyle(glass: .impulseBackground))
+        }
+    }
+}
+
+// MARK: - Карточка проекта
+//
+// Карточки — это контент, поэтому они без стекла (стекло только для элементов
+// управления): спокойная поверхность + тонкая рамка, на наведение рамка золотеет.
+
+private struct ProjectCard: View {
+    let project: WritingProject
+    let open: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                HStack(alignment: .top) {
+                    Image(systemName: project.type.icon)
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(Theme.Palette.accent)
+                        .frame(width: 42, height: 42)
+                        .background(
+                            Theme.Palette.accent.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: Theme.Radius.medium + 2, style: .continuous)
+                        )
+                    Spacer()
+                    Text(project.lastEditedAt, format: .relative(presentation: .named))
+                        .font(.callout)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+
+                Spacer(minLength: 0)
+
+                Text(project.title.isEmpty ? String(localized: "Без названия") : project.title)
+                    .font(.system(.title2, design: .serif, weight: .medium))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+
+                HStack(spacing: Theme.Spacing.xs - 2) {
+                    Text(LocalizedStringKey(project.type.rawValue))
+                    if project.type != .visualNovel {
+                        Text("·")
+                        Text("\(project.totalWordCount) слов")
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .lineLimit(1)
+            }
+            .padding(Theme.Spacing.l - Theme.Spacing.xxs)
+            .frame(maxWidth: .infinity, minHeight: 184, maxHeight: 184, alignment: .topLeading)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.large + 4, style: .continuous)
+                    .fill(Theme.Palette.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.large + 4, style: .continuous)
+                    .strokeBorder(
+                        isHovered ? Theme.Palette.accent.opacity(0.5) : Theme.Palette.border,
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.large + 4, style: .continuous))
+        }
+        .buttonStyle(PressButtonStyle(scale: 0.98))
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.15)) { isHovered = hovering }
+        }
+        .contextMenu {
+            Button("Открыть", action: open)
+        }
     }
 }
 

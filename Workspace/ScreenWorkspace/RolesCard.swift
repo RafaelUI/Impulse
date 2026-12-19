@@ -37,9 +37,10 @@ struct RoleListView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { isAddingRole = true } label: {
-                    Image(systemName: "plus")
-                        .foregroundStyle(Color("PrimaryText"))
+                    GlassToolbarIcon("plus")
                 }
+                .buttonStyle(PressButtonStyle())
+                .help("Новая роль")
                 .popover(isPresented: $isAddingRole) {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Новая роль")
@@ -69,22 +70,11 @@ struct RoleListView: View {
                     .padding(18)
                 }
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .overlay {
             if (project.screenRoles ?? []).isEmpty {
-                ZStack {
-                    Color("PrimaryAccent").ignoresSafeArea()
-                    VStack(spacing: 8) {
-                        Image(systemName: "person.2.slash")
-                            .font(.system(size: 36))
-                            .foregroundStyle(Color("SecondaryText").opacity(0.4))
-                        Text("Ролей пока нет")
-                            .foregroundStyle(Color("SecondaryText"))
-                        Text("Нажмите «+» чтобы добавить первую")
-                            .font(.caption)
-                            .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                    }
-                }
+                EmptyStateView(icon: "person.2.slash", title: "Ролей пока нет", hint: "Нажмите «+» чтобы добавить первую")
             }
         }
     }
@@ -280,11 +270,14 @@ struct RoleCardView: View {
                         Label(title: { Text("Удалить роль") }, icon: { Image(systemName: "trash") })
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
-                        .foregroundStyle(Color("PrimaryText"))
+                    GlassToolbarIcon("ellipsis")
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Ещё")
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .alert("Удалить роль?", isPresented: $showDeleteAlert) {
             Button("Удалить", role: .destructive) { deleteRole() }

@@ -165,9 +165,10 @@ struct TimelineWorkspaceView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { isAdding = true } label: {
-                    Image(systemName: "plus")
-                        .foregroundStyle(Color("PrimaryText"))
+                    GlassToolbarIcon("plus")
                 }
+                .buttonStyle(PressButtonStyle())
+                .help("Новая дорожка")
                 .popover(isPresented: $isAdding) {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Новый трек")
@@ -197,6 +198,7 @@ struct TimelineWorkspaceView: View {
                     .padding(18)
                 }
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .popover(isPresented: Binding(
             get: { renamingTrack != nil },

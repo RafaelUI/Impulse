@@ -146,9 +146,10 @@ struct SceneListView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { isAdding = true } label: {
-                        Image(systemName: "plus")
-                            .foregroundStyle(Color("PrimaryText"))
+                        GlassToolbarIcon("plus")
                     }
+                    .buttonStyle(PressButtonStyle())
+                    .help("Новая сцена")
                     .popover(isPresented: $isAdding) {
                         VStack(alignment: .leading, spacing: 14) {
                             Text("Новая сцена")
@@ -178,6 +179,7 @@ struct SceneListView: View {
                         .padding(18)
                     }
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .popover(isPresented: Binding(
                 get: { editingScene != nil },
@@ -239,6 +241,7 @@ struct SceneListView: View {
                             try? modelContext.save()
                         }
                     )
+                    .help(TextPreview.tooltip(scene.activeText, empty: "Сцена пуста"))
                     .onDrag {
                         draggingSceneID = scene.id
                         return NSItemProvider(object: scene.id.uuidString as NSString)
@@ -315,40 +318,34 @@ struct SceneEditorView: View {
 
     private var variations: [SceneVariation] { scene.variations }
 
+    /// Редактор привязан к id активной вариации, а не к индексу вкладки: даже устаревший
+    /// NSTextView не может записать текст в чужую вариацию.
+    private var activeVariationID: UUID? { scene.variationID(at: activeIndex) }
+
     private var currentText: Binding<String> {
-        Binding(
-            get: {
-                let vars = scene.variations
-                guard activeIndex < vars.count else { return "" }
-                return vars[activeIndex].text
-            },
-            set: { newValue in
-                var vars = scene.variations
-                guard activeIndex < vars.count else { return }
-                vars[activeIndex].text = newValue
-                scene.variations = vars
-            }
-        )
+        guard let id = activeVariationID else { return .constant("") }
+        return scene.textBinding(forVariation: id)
     }
 
     private var currentRTF: Binding<Data> {
-        Binding(
-            get: {
-                let vars = scene.variations
-                guard activeIndex < vars.count else { return Data() }
-                return vars[activeIndex].textData
-            },
-            set: { newValue in
-                var vars = scene.variations
-                guard activeIndex < vars.count else { return }
-                vars[activeIndex].textData = newValue
-                scene.variations = vars
-            }
-        )
+        guard let id = activeVariationID else { return .constant(Data()) }
+        return scene.rtfBinding(forVariation: id)
     }
 
     var body: some View {
         VStack(spacing: 0) {
+            // Вкладки вариаций — над текстом сцены (в тулбаре их прятал overflow)
+            SceneVariationTabBar(
+                variations: variations,
+                activeIndex: $activeIndex,
+                onAdd: addVariation,
+                onDelete: deleteVariation
+            )
+            .frame(maxWidth: .infinity)
+            .padding(.top, Theme.Spacing.s)
+            .padding(.bottom, Theme.Spacing.xxs)
+            .background(Color("Editor"))
+
             ZStack(alignment: .topLeading) {
                 if currentText.wrappedValue.isEmpty && currentRTF.wrappedValue.isEmpty {
                     Text("Начните писать...")
@@ -365,19 +362,12 @@ struct SceneEditorView: View {
                     horizontalPadding: editorPadding,
                     topPadding: 16
                 )
+                .id(activeVariationID)
             }
             .background(Color("Editor"))
         }
         .background(Color("Editor"))
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                SceneVariationTabBar(
-                    variations: variations,
-                    activeIndex: $activeIndex,
-                    onAdd: addVariation,
-                    onDelete: deleteVariation
-                )
-            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     FocusWindowManager.shared.open(
@@ -385,15 +375,21 @@ struct SceneEditorView: View {
                         modelContainer: modelContext.container
                     )
                 } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .foregroundStyle(Color("PrimaryText"))
+                    GlassToolbarIcon("arrow.up.left.and.arrow.down.right")
                 }
+                .buttonStyle(PressButtonStyle())
                 .help("Открыть в окне фокуса (⌘⇧F)")
                 .keyboardShortcut("f", modifiers: [.command, .shift])
             }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .onChange(of: activeIndex) { _, newIndex in
+            scene.activeVariationIndex = newIndex
+            try? modelContext.save()
         }
         .onChange(of: currentText.wrappedValue) { _, _ in
             scene.updatedAt = Date()
+            ActivityLog.record(scene.project?.id)
             try? modelContext.save()
         }
         .onChange(of: scene.persistentModelID) { _, _ in
@@ -401,6 +397,7 @@ struct SceneEditorView: View {
             activeIndex = min(scene.activeVariationIndex, max(0, scene.variations.count - 1))
         }
         .onAppear {
+            scene.materializeVariationsIfNeeded()
             activeIndex = min(scene.activeVariationIndex, max(0, scene.variations.count - 1))
         }
     }
@@ -417,15 +414,7 @@ struct SceneEditorView: View {
     }
 
     private func deleteVariation(at index: Int) {
-        var vars = scene.variations
-        guard vars.count > 1, index < vars.count else { return }
-        vars.remove(at: index)
-        // Переименовываем вариации для последовательности
-        for i in vars.indices {
-            vars[i].title = "Variation \(i + 1)"
-        }
-        scene.variations = vars
-        activeIndex = min(activeIndex, vars.count - 1)
+        activeIndex = scene.removeVariation(at: index, active: activeIndex)
         scene.activeVariationIndex = activeIndex
         try? modelContext.save()
     }
@@ -440,6 +429,13 @@ struct SceneVariationTabBar: View {
     let onDelete: (Int) -> Void
 
     var body: some View {
+        tabs
+            .padding(.horizontal, 4)
+            .frame(height: 40)
+            .glassCapsule()
+    }
+
+    private var tabs: some View {
         HStack(spacing: 4) {
             ForEach(Array(variations.enumerated()), id: \.element.id) { index, variation in
                 variationTab(index: index, title: variation.title)
@@ -448,13 +444,36 @@ struct SceneVariationTabBar: View {
             if variations.count < 6 {
                 Button(action: onAdd) {
                     Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color("SecondaryText"))
-                        .frame(width: 22, height: 22)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Добавить вариацию")
             }
+        }
+    }
+
+    /// Пустую вариацию удаляем сразу, непустую — только после подтверждения (удаление необратимо).
+    private func requestDelete(_ index: Int) {
+        guard variations.indices.contains(index) else { return }
+        if variations[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            onDelete(index)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Удалить вариацию?"
+        alert.informativeText = "Текст этой вариации будет удалён без возможности восстановления."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Удалить").hasDestructiveAction = true
+        alert.addButton(withTitle: "Отмена")
+        if let window = NSApp.keyWindow {
+            alert.beginSheetModal(for: window) { response in
+                if response == .alertFirstButtonReturn { onDelete(index) }
+            }
+        } else if alert.runModal() == .alertFirstButtonReturn {
+            onDelete(index)
         }
     }
 
@@ -465,31 +484,31 @@ struct SceneVariationTabBar: View {
         HStack(spacing: 3) {
             Button(action: { activeIndex = index }) {
                 Text(title)
-                    .font(.system(size: 12, weight: isActive ? .semibold : .regular))
+                    .font(.system(size: 14, weight: isActive ? .semibold : .regular))
                     .foregroundStyle(isActive ? Color("AccentColor") : Color("SecondaryText"))
                     .lineLimit(1)
             }
             .buttonStyle(.plain)
 
             if variations.count > 1 {
-                Button(action: { onDelete(index) }) {
+                Button(action: { requestDelete(index) }) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(isActive ? Color("AccentColor").opacity(0.8) : Color("SecondaryText").opacity(0.6))
                 }
                 .buttonStyle(.plain)
                 .help("Удалить вариацию")
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 14)
                 .fill(isActive ? Color("AccentColor").opacity(0.12) : Color.clear)
                 .padding(.horizontal, 6)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(isActive ? Color("AccentColor").opacity(0.3) : Color.clear, lineWidth: 1)
                 .padding(.horizontal, 6)
         )
@@ -511,36 +530,18 @@ struct FullscreenSceneEditor: View {
 
     private var variations: [SceneVariation] { scene.variations }
 
+    /// Редактор привязан к id активной вариации, а не к индексу вкладки: даже устаревший
+    /// NSTextView не может записать текст в чужую вариацию.
+    private var activeVariationID: UUID? { scene.variationID(at: activeIndex) }
+
     private var currentText: Binding<String> {
-        Binding(
-            get: {
-                let vars = scene.variations
-                guard activeIndex < vars.count else { return "" }
-                return vars[activeIndex].text
-            },
-            set: { newValue in
-                var vars = scene.variations
-                guard activeIndex < vars.count else { return }
-                vars[activeIndex].text = newValue
-                scene.variations = vars
-            }
-        )
+        guard let id = activeVariationID else { return .constant("") }
+        return scene.textBinding(forVariation: id)
     }
 
     private var currentRTF: Binding<Data> {
-        Binding(
-            get: {
-                let vars = scene.variations
-                guard activeIndex < vars.count else { return Data() }
-                return vars[activeIndex].textData
-            },
-            set: { newValue in
-                var vars = scene.variations
-                guard activeIndex < vars.count else { return }
-                vars[activeIndex].textData = newValue
-                scene.variations = vars
-            }
-        )
+        guard let id = activeVariationID else { return .constant(Data()) }
+        return scene.rtfBinding(forVariation: id)
     }
 
     var body: some View {
@@ -564,6 +565,7 @@ struct FullscreenSceneEditor: View {
                     horizontalPadding: focusPadding,
                     topPadding: 16
                 )
+                .id(activeVariationID)
             }
             .background(Color("Editor"))
 
@@ -607,12 +609,7 @@ struct FullscreenSceneEditor: View {
                             activeIndex = vars.count - 1
                         },
                         onDelete: { index in
-                            var vars = scene.variations
-                            guard vars.count > 1, index < vars.count else { return }
-                            vars.remove(at: index)
-                            for i in vars.indices { vars[i].title = "Variation \(i + 1)" }
-                            scene.variations = vars
-                            activeIndex = min(activeIndex, vars.count - 1)
+                            activeIndex = scene.removeVariation(at: index, active: activeIndex)
                         }
                     )
                     .padding(.vertical, 6)
@@ -624,6 +621,7 @@ struct FullscreenSceneEditor: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
+            scene.materializeVariationsIfNeeded()
             activeIndex = min(scene.activeVariationIndex, max(0, scene.variations.count - 1))
             resetHideTimer()
         }
@@ -631,8 +629,13 @@ struct FullscreenSceneEditor: View {
             onClose()
             return .handled
         }
+        .onChange(of: activeIndex) { _, newIndex in
+            scene.activeVariationIndex = newIndex
+            try? modelContext.save()
+        }
         .onChange(of: currentText.wrappedValue) { _, _ in
             scene.updatedAt = Date()
+            ActivityLog.record(scene.project?.id)
             try? modelContext.save()
             resetHideTimer()
         }

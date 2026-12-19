@@ -14,6 +14,7 @@ struct ScreenplayWorkspace: View {
     @State private var showFilterPopover = false
     @AppStorage("showSceneLabels") private var showLabels: Bool = false
     @Environment(\.dismiss) private var dismiss
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     enum ScreenModule: String, CaseIterable, Identifiable {
         case screenplay  = "Сценарий"
@@ -35,17 +36,19 @@ struct ScreenplayWorkspace: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            List(ScreenModule.allCases, selection: $selectedModule) { module in
-                NavigationLink(value: module) {
-                    Label(title: { Text(LocalizedStringKey(module.rawValue)) }, icon: { Image(systemName: module.icon) })
-                        .foregroundStyle(Color("PrimaryText"))
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Color("PrimaryAccent"))
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            WorkspaceSidebar(
+                items: ScreenModule.allCases,
+                selection: $selectedModule,
+                title: { LocalizedStringKey($0.rawValue) },
+                icon: { $0.icon },
+                project: project
+            )
             .navigationTitle(project.title)
+            .toolbar(removing: .sidebarToggle)
+            .toolbarDivider()
         } detail: {
+            Group {
             if selectedModule == .comparison {
                 SceneComparisonView(project: project)
                     .navigationTitle("")
@@ -101,63 +104,64 @@ struct ScreenplayWorkspace: View {
                 }
                 .navigationTitle("")
             }
+            }
+            .toolbarDivider()
         }
         .navigationBarBackButtonHidden(true)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbarBackground(Color("PrimaryAccent"), for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Button {
-                    handleBack()
-                } label: {
-                    Image(systemName: "chevron.backward.circle")
-                        .foregroundStyle(Color("AccentColor"))
-                        .font(.system(size: 20))
-                }
-                .buttonStyle(AccentToolbarButtonStyle())
-            }
+                GlassToolbarGroup {
+                    // Своя прозрачная кнопка вместо системной серой
+                    Button {
+                        withAnimation(.spring(duration: 0.35, bounce: 0.1)) {
+                            columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                        }
+                    } label: {
+                        GlassToolbarIcon("sidebar.left", size: 36, glass: false)
+                    }
+                    .buttonStyle(PressButtonStyle())
+                    .help("Боковая панель")
+                    Button {
+                        handleBack()
+                    } label: {
+                        GlassToolbarIcon("chevron.left", size: 36, glass: false)
+                    }
+                    .buttonStyle(PressButtonStyle())
+                    .help("Назад")
 
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    showLabels.toggle()
-                } label: {
-                    ZStack {
-                        Circle()
-                            .fill(Color.white.opacity(0.001))
-                            .frame(width: 20, height: 20)
-                        Circle()
-                            .strokeBorder(showLabels ? Color("AccentColor") : Color("SecondaryText").opacity(0.4), lineWidth: 1.5)
-                            .frame(width: 20, height: 20)
-                        if showLabels {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(Color("AccentColor"))
+                    if selectedModule == .screenplay {
+                        Button {
+                            showLabels.toggle()
+                        } label: {
+                            GlassToolbarIcon("tag", isActive: showLabels, size: 36, glass: false)
+                        }
+                        .buttonStyle(PressButtonStyle())
+                        .help("Цветные метки")
+
+                        Button {
+                            showFilterPopover = true
+                        } label: {
+                            GlassToolbarIcon("line.3.horizontal.decrease", isActive: ChapterListFilter.isActive, size: 36, glass: false)
+                        }
+                        .buttonStyle(PressButtonStyle())
+                        .help("Фильтр")
+                        .popover(isPresented: $showFilterPopover, arrowEdge: .bottom) {
+                            ChapterFilterPopover()
                         }
                     }
                 }
-                .buttonStyle(.plain)
-                .contentShape(Rectangle())
-                .opacity(selectedModule == .screenplay ? 1 : 0)
-                .disabled(selectedModule != .screenplay)
+                .animation(.spring(duration: 0.3, bounce: 0.2), value: selectedModule)
             }
+            .sharedBackgroundVisibility(.hidden)
 
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    showFilterPopover = true
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(ChapterListFilter.isActive ? Color("AccentColor") : Color("SecondaryText").opacity(0.6))
-                        .frame(width: 20, height: 20)
-                        .contentShape(Rectangle())
+            ToolbarItem(placement: .principal) {
+                if selectedModule == .screenplay, let scene = selectedScene {
+                    EditorToolsGroup(exportText: { scene.activeText }, exportName: scene.title)
                 }
-                .buttonStyle(.plain)
-                .popover(isPresented: $showFilterPopover, arrowEdge: .bottom) {
-                    ChapterFilterPopover()
-                }
-                .opacity(selectedModule == .screenplay ? 1 : 0)
-                .disabled(selectedModule != .screenplay)
             }
+            .sharedBackgroundVisibility(.hidden)
 
             ToolbarItem(placement: .automatic) {
                 WorkspaceSearchBar(project: project, allowedTypes: [.scene, .screenRole]) { result in

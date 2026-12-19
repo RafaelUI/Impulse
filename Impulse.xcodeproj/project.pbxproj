@@ -23,9 +23,9 @@
 		126525A62F752AA800C12568 /* AppleSignInManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 126525A52F752AA800C12568 /* AppleSignInManager.swift */; };
 		126525A82F75353900C12568 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 126525A72F75353900C12568 /* PrivacyInfo.xcprivacy */; };
 		1267BBB62F654D5200867B1D /* KeyboardShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1267BBB52F654D5200867B1D /* KeyboardShortcuts.swift */; };
-		127F22782FE0D91900B3088E /* Hub in Frameworks */ = {isa = PBXBuildFile; productRef = 127F22772FE0D91900B3088E /* Hub */; };
-		127F227A2FE0D91900B3088E /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = 127F22792FE0D91900B3088E /* Tokenizers */; };
-		127F227C2FE0D91900B3088E /* Transformers in Frameworks */ = {isa = PBXBuildFile; productRef = 127F227B2FE0D91900B3088E /* Transformers */; };
+		12DB1069301932070033A66F /* Hub in Frameworks */ = {isa = PBXBuildFile; productRef = 127F22772FE0D91900B3088E /* Hub */; };
+		12DB106A301932070033A66F /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = 127F22792FE0D91900B3088E /* Tokenizers */; };
+		12DB106B301932070033A66F /* Transformers in Frameworks */ = {isa = PBXBuildFile; productRef = 127F227B2FE0D91900B3088E /* Transformers */; };
 		12E074FD2F54966800D8F380 /* Quicksearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12E074FC2F54965D00D8F380 /* Quicksearch.swift */; };
 		CC0000012FA0000000000001 /* ConstellationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000002FA0000000000001 /* ConstellationView.swift */; };
 /* End PBXBuildFile section */
@@ -77,9 +77,9 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				127F227C2FE0D91900B3088E /* Transformers in Frameworks */,
-				127F227A2FE0D91900B3088E /* Tokenizers in Frameworks */,
-				127F22782FE0D91900B3088E /* Hub in Frameworks */,
+				12DB106B301932070033A66F /* Transformers in Frameworks */,
+				12DB106A301932070033A66F /* Tokenizers in Frameworks */,
+				12DB1069301932070033A66F /* Hub in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -215,6 +215,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				127F22762FE0D91900B3088E /* XCRemoteSwiftPackageReference "swift-transformers" */,
+				12DB106630192FAC0033A66F /* XCRemoteSwiftPackageReference "mlx-swift-examples" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 121342E32F5045FE00B85F30 /* Products */;
@@ -397,7 +398,7 @@
 				AUTOMATION_APPLE_EVENTS = NO;
 				CODE_SIGN_ENTITLEMENTS = Impulse/Impulse.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = Q2Q3NCZVVU;
 				ENABLE_APP_SANDBOX = YES;
@@ -434,7 +435,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = Leap.Impulse;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -465,7 +466,7 @@
 				AUTOMATION_APPLE_EVENTS = NO;
 				CODE_SIGN_ENTITLEMENTS = Impulse/Impulse.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = Q2Q3NCZVVU;
 				ENABLE_APP_SANDBOX = YES;
@@ -502,7 +503,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = Leap.Impulse;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -553,8 +554,16 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/huggingface/swift-transformers";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.3.3;
+				kind = upToNextMinorVersion;
+				minimumVersion = 1.0.0;
+			};
+		};
+		12DB106630192FAC0033A66F /* XCRemoteSwiftPackageReference "mlx-swift-examples" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ml-explore/mlx-swift-examples";
+			requirement = {
+				kind = exactVersion;
+				version = 2.29.1;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
