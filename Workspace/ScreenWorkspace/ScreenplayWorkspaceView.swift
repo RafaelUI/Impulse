@@ -176,7 +176,7 @@ struct ScreenplayWorkspace: View {
             if newModule != .roles      { selectedRole = nil }
             if newModule != .screenplay { /* сохраняем selectedScene для навигации */ }
         }
-        .background(WindowStyler(token: selectedModule).frame(width: 0, height: 0))
+        .background(WindowStyler(token: "\(String(describing: selectedModule))|\(String(describing: columnVisibility))").frame(width: 0, height: 0))
         .sheet(isPresented: $showSceneInfo) {
             if let scene = selectedScene {
                 SceneInfoView(scene: scene, project: project)

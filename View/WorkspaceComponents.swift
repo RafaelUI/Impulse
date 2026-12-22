@@ -130,6 +130,10 @@ struct ProjectSummaryCard: View {
 
     @AppStorage private var goal: Int
     @State private var isEditingGoal = false
+    /// Считаются в .task с паузой: полный подсчёт слов книги на каждое
+    /// нажатие клавиши был бы заметно дорогим.
+    @State private var words = 0
+    @State private var streak = 0
     @State private var draftGoal = ""
 
     init(project: WritingProject) {
@@ -137,10 +141,16 @@ struct ProjectSummaryCard: View {
         _goal = AppStorage(wrappedValue: 0, "projectWordGoal.\(project.id.uuidString)")
     }
 
-    var body: some View {
-        let words = project.totalWordCount
-        let streak = ActivityLog.streak(for: project)
+    /// Дешёвый признак изменений: дата последней правки и число глав/сцен.
+    private var changeKey: Int {
+        var hasher = Hasher()
+        hasher.combine(project.lastEditedAt)
+        hasher.combine(project.chapters?.count ?? 0)
+        hasher.combine(project.scenes?.count ?? 0)
+        return hasher.finalize()
+    }
 
+    var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s - 2) {
             Text(project.title.isEmpty ? String(localized: "Без названия") : project.title)
                 .font(.system(.headline, design: .serif))
@@ -204,6 +214,15 @@ struct ProjectSummaryCard: View {
             RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
                 .strokeBorder(Theme.Palette.border, lineWidth: 1)
         )
+        .task(id: changeKey) {
+            // Первый подсчёт — сразу, дальше — когда пользователь сделал паузу в наборе.
+            if words > 0 || streak > 0 {
+                try? await Task.sleep(for: .milliseconds(800))
+                guard !Task.isCancelled else { return }
+            }
+            words = project.totalWordCount
+            streak = ActivityLog.streak(for: project)
+        }
     }
 
     private var goalEditor: some View {

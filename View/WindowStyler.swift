@@ -1,119 +1,134 @@
 import SwiftUI
 import AppKit
 
-/// Невидимый NSView, который при встраивании в иерархию находит своё окно
-/// и применяет к нему нужный стиль: тулбар и скрытие разделителей колонок.
+/// Невидимый NSView, который находит своё окно и применяет к нему стиль:
+/// прозрачный тулбар в цвет фона и колонки split view без разделителей и серого фона.
+///
+/// Стилизация идёт только при появлении в окне, при смене `token` и при смене
+/// темы — а не на каждое обновление SwiftUI. И всегда на следующем такте runloop,
+/// вне цикла отрисовки SwiftUI (иначе AppKit пишет в консоль
+/// «NSCGSTransactionCreatedDuringCommitError»).
 struct WindowStyler: NSViewRepresentable {
-    /// Передайте любое меняющееся значение чтобы триггерить повторную стилизацию
+    /// Меняйте, когда меняется структура окна (раздел, видимость колонок) —
+    /// это запускает повторную стилизацию.
     var token: AnyHashable = 0
 
     func makeNSView(context: Context) -> StylerView {
-        StylerView()
+        let view = StylerView()
+        view.token = token
+        return view
     }
+
     func updateNSView(_ nsView: StylerView, context: Context) {
-        nsView.scheduleStyle()
+        nsView.update(token: token)
     }
 }
 
-
 final class StylerView: NSView {
 
-    // KVO observation on toolbar.isVisible — guards against SwiftUI flipping it to false
-    private var toolbarObservation: NSKeyValueObservation?
-    private var observedToolbar: NSToolbar?
+    fileprivate(set) var token: AnyHashable = 0
+    private var isStylePending = false
 
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
+    // KVO на toolbar.isVisible — SwiftUI иногда переключает тулбар в overlay-режим.
+    private var toolbarObservation: NSKeyValueObservation?
+    private weak var observedToolbar: NSToolbar?
+
+    func update(token newToken: AnyHashable) {
+        guard newToken != token else { return }
+        token = newToken
         scheduleStyle()
     }
 
-    func scheduleStyle() {
-        applyWindowStyle()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            self?.applyWindowStyle()
-            self?.hideSplitViewDividers()
-            self?.installToolbarGuard()
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { scheduleStyle() }
+    }
+
+    /// Светлая/тёмная тема: цвет слоя заголовка нужно пересчитать.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        scheduleStyle()
+    }
+
+    /// Несколько запросов подряд схлопываются в одну стилизацию.
+    private func scheduleStyle() {
+        guard !isStylePending else { return }
+        isStylePending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isStylePending = false
+            self.applyWindowStyle()
+            self.installToolbarGuard()
+            // Колонки split view появляются чуть позже — даём SwiftUI их собрать.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                self?.hideSplitViewDividers()
+            }
         }
     }
 
-    // MARK: - Toolbar Guard (KVO)
+    // MARK: - Toolbar Guard
 
-    /// Устанавливает KVO-наблюдатель на toolbar.isVisible.
-    /// Когда SwiftUI или AppKit сбрасывает isVisible = false (overlay-режим),
-    /// наблюдатель немедленно восстанавливает isVisible = true.
     private func installToolbarGuard() {
-        guard let toolbar = window?.toolbar else { return }
-        // Переустанавливаем только если тулбар сменился
-        guard toolbar !== observedToolbar else { return }
-
+        guard let toolbar = window?.toolbar, toolbar !== observedToolbar else { return }
         toolbarObservation?.invalidate()
-        toolbarObservation = nil
         observedToolbar = toolbar
-
-        toolbarObservation = toolbar.observe(\.isVisible, options: [.new]) { [weak self] tb, change in
-            guard let self, let newVal = change.newValue, !newVal else { return }
-            // Восстанавливаем на следующем цикле runloop чтобы не входить в рекурсию
+        toolbarObservation = toolbar.observe(\.isVisible, options: [.new]) { [weak self] _, change in
+            guard change.newValue == false else { return }
             DispatchQueue.main.async {
-                if let toolbar = self.window?.toolbar, !toolbar.isVisible {
+                if let toolbar = self?.window?.toolbar, !toolbar.isVisible {
                     toolbar.isVisible = true
                 }
             }
         }
     }
 
-    // MARK: - Style Application
+    // MARK: - Окно
 
     private func applyWindowStyle() {
         guard let window else { return }
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.titlebarSeparatorStyle = .none
+        if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
+        if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
+        if window.titlebarSeparatorStyle != .none { window.titlebarSeparatorStyle = .none }
+        if let toolbar = window.toolbar, !toolbar.isVisible { toolbar.isVisible = true }
 
-        // Форсируем toolbar в фиксированный (не overlay) режим.
-        if let toolbar = window.toolbar, !toolbar.isVisible {
-            toolbar.isVisible = true
-        }
+        guard let color = NSColor(named: "PrimaryAccent") else { return }
+        if window.backgroundColor != color { window.backgroundColor = color }
 
-        // Убираем separator под toolbar (deprecated в 15, но работает как fallback)
-        #if compiler(>=5.9)
-        if #available(macOS 15, *) { } else {
-            window.toolbar?.showsBaselineSeparator = false
-        }
-        #endif
-        if let color = NSColor(named: "PrimaryAccent") {
-            window.backgroundColor = color
-        }
-        // Убираем vibrancy-материал тулбарной области
+        // Слой области заголовка: cgColor берём в текущей теме окна.
         if let titlebarView = window.standardWindowButton(.closeButton)?.superview?.superview {
             titlebarView.wantsLayer = true
-            if let color = NSColor(named: "PrimaryAccent") {
+            window.effectiveAppearance.performAsCurrentDrawingAppearance {
                 titlebarView.layer?.backgroundColor = color.cgColor
             }
         }
     }
 
+    // MARK: - Split view
+
     private func hideSplitViewDividers() {
         guard let contentView = window?.contentView else { return }
-        styleAllSplitViews(in: contentView)
+        styleSplitViews(in: contentView, depth: 0)
     }
 
-    /// Рекурсивно находит и стилизует все NSSplitView в иерархии
-    private func styleAllSplitViews(in view: NSView) {
-        if let sv = view as? NSSplitView {
-            styleSplitView(sv)
+    /// Ищем NSSplitView, не заходя в текст и прокрутку: там тысячи вью
+    /// (фрагменты TextKit), и split view там не бывает.
+    private func styleSplitViews(in view: NSView, depth: Int) {
+        guard depth < 40 else { return }
+        if view is NSTextView || view is NSScrollView { return }
+        if let splitView = view as? NSSplitView {
+            styleSplitView(splitView)
         }
         for sub in view.subviews {
-            styleAllSplitViews(in: sub)
+            styleSplitViews(in: sub, depth: depth + 1)
         }
     }
 
     private func styleSplitView(_ splitView: NSSplitView) {
-        // Скрываем divider — subview не входящий в arrangedSubviews
+        // Скрываем divider — subview, не входящий в arrangedSubviews
         let arranged = Set(splitView.arrangedSubviews.map { ObjectIdentifier($0) })
         for sub in splitView.subviews where !arranged.contains(ObjectIdentifier(sub)) {
-            sub.alphaValue = 0
+            if sub.alphaValue != 0 { sub.alphaValue = 0 }
         }
-
         // Убираем NSVisualEffectView (серый фон сайдбара) в каждой колонке
         for column in splitView.arrangedSubviews {
             removeVisualEffect(in: column, depth: 2)
@@ -122,12 +137,12 @@ final class StylerView: NSView {
 
     private func removeVisualEffect(in view: NSView, depth: Int) {
         guard depth >= 0 else { return }
-        if let vev = view as? NSVisualEffectView {
-            vev.material = .windowBackground
-            vev.blendingMode = .withinWindow
-            vev.state = .inactive
-            vev.wantsLayer = true
-            vev.layer?.backgroundColor = .clear
+        if let effect = view as? NSVisualEffectView, effect.state != .inactive {
+            effect.material = .windowBackground
+            effect.blendingMode = .withinWindow
+            effect.state = .inactive
+            effect.wantsLayer = true
+            effect.layer?.backgroundColor = .clear
         }
         for sub in view.subviews {
             removeVisualEffect(in: sub, depth: depth - 1)

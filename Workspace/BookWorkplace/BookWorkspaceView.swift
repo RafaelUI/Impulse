@@ -183,7 +183,7 @@ struct BookWorkspace: View {
             if newModule != .manuscript { /* сохраняем selectedChapter для навигации из поиска */ }
             if newModule != .worldBuilding { selectedLocation = nil }
         }
-        .background(WindowStyler(token: selectedModule).frame(width: 0, height: 0))
+        .background(WindowStyler(token: "\(String(describing: selectedModule))|\(String(describing: columnVisibility))").frame(width: 0, height: 0))
     }
 
     @ViewBuilder
