@@ -44,7 +44,7 @@ actor HarrierEmbedder {
 
     init(directory: URL) async throws {
         // Длины фрагментов разные, без лимита MLX копил бы буферы под каждую из них.
-        MLX.Memory.cacheLimit = 128 * 1024 * 1024
+        MLX.Memory.cacheLimit = 64 * 1024 * 1024
         container = try await EmbedderModelFactory.shared.loadContainer(
             from: directory, using: HarrierTokenizerLoader())
         tokenizer = await container.tokenizer

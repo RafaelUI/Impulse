@@ -65,16 +65,6 @@
 		CC0000002FA0000000000001 /* ConstellationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConstellationView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		12AA07002FF0000000000001 /* Exceptions for "LitNeuron" folder in "Impulse" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				"harrier-0.6b-mlx",
-			);
-			target = 121342E12F5045FE00B85F30 /* Impulse */;
-		};
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		121342E42F5045FE00B85F30 /* View */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -88,11 +78,7 @@
 		};
 		127F22992FE0DCC300B3088E /* LitNeuron */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				12AA07002FF0000000000001 /* Exceptions for "LitNeuron" folder in "Impulse" target */,
-			);
 			explicitFolders = (
-				"harrier-0.6b-mlx",
 				"harrier-270m-lit",
 			);
 			path = LitNeuron;
@@ -646,6 +632,11 @@
 			package = 12AA08002FF0000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
 			productName = MLXEmbedders;
 		};
+		12AA08012FF0000000000001 /* MLXLMCommon */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 12AA08002FF0000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
+			productName = MLXLMCommon;
+		};
 		12DFAF8830DACFC500CCD113 /* MLX */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */;
@@ -680,11 +671,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */;
 			productName = MLXRandom;
-		};
-		12AA08012FF0000000000001 /* MLXLMCommon */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 12AA08002FF0000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
-			productName = MLXLMCommon;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

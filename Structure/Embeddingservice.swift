@@ -72,7 +72,7 @@ final class EmbeddingService: ObservableObject {
     /// на романе из 31 главы и пробных проектах: лучшие оценки по посторонним запросам не выше
     /// 0.22, верные ответы обычно 0.3–0.6, запросы из одного слова — от 0.28.
     /// После замены весов откалибровать заново.
-    static let semanticThreshold: Float = 0.25
+    static let semanticThreshold: Float = 0.15
 
     @Published var isReady = false
     @Published var isSearching = false
