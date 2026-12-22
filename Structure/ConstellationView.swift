@@ -103,6 +103,15 @@ struct ConstellationView: View {
     @State private var returnTask:   Task<Void, Never>? = nil
     @State private var returnNodes:  [ConstellationNode] = []  // snapshot for return draw
 
+    // Планеты разлетаются — нужна полная частота кадров
+    @State private var isFlying:     Bool   = false
+    @State private var flightTask:   Task<Void, Never>? = nil
+
+    /// Полёт планет — на частоте экрана, спокойная пульсация — 30 кадров в секунду.
+    private var frameInterval: Double? { isFlying || isReturning ? nil : 1.0 / 30.0 }
+    /// Без запроса картинка неподвижна — перерисовывать её незачем.
+    private var isStill: Bool { !queryActive && !appeared && !isReturning && !isFlying }
+
     // MARK: Body
 
     var body: some View {
@@ -110,7 +119,7 @@ struct ConstellationView: View {
             ZStack {
                 Color("PrimaryAccent").ignoresSafeArea()
 
-                TimelineView(.animation) { tl in
+                TimelineView(.animation(minimumInterval: frameInterval, paused: isStill)) { tl in
                     Canvas { ctx, sz in
                         let t = tl.date.timeIntervalSinceReferenceDate
                         viewport(&ctx, size: sz)
@@ -217,10 +226,19 @@ struct ConstellationView: View {
 
         appeared  = false
         animStart = 0
-        Task {
+        isFlying  = true
+        flightTask?.cancel()
+        flightTask = Task {
             await Task.yield()
             animStart = Date().timeIntervalSinceReferenceDate
             appeared  = true
+            // Последняя планета стартует через 0.06 с × номер и летит 0.6 с.
+            while !Task.isCancelled,
+                  Date().timeIntervalSinceReferenceDate - animStart < 0.8 + Double(laid.count) * 0.06 {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard !Task.isCancelled else { return }
+            isFlying = false
         }
     }
 

@@ -1,4 +1,6 @@
 import SwiftUI
+import SwiftData
+import AppKit
 
 // MARK: - Сайдбар рабочего пространства
 //
@@ -262,8 +264,26 @@ struct ProjectSummaryCard: View {
 enum TextPreview {
     /// Начало текста одной строкой, обрезанное по границе слова с многоточием.
     static func snippet(_ text: String, limit: Int = 140) -> String {
-        let flat = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard flat.count > limit else { return flat }
+        // Читаем только начало: подсказка пересчитывается для каждой строки списка,
+        // и проход по полному тексту всех глав заметно тормозил набор на большой книге.
+        var flat = ""
+        var length = 0
+        var needsSpace = false
+        for character in text {
+            if character.isWhitespace {
+                needsSpace = length > 0
+                continue
+            }
+            if needsSpace {
+                flat.append(" ")
+                length += 1
+                needsSpace = false
+            }
+            flat.append(character)
+            length += 1
+            if length > limit { break }
+        }
+        guard length > limit else { return flat }
         var cut = String(flat.prefix(limit))
         if let space = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: space) > limit * 3 / 5 {
             cut = String(cut[..<space])
@@ -274,6 +294,63 @@ enum TextPreview {
     static func tooltip(_ text: String, empty: LocalizedStringKey) -> Text {
         let s = snippet(text)
         return s.isEmpty ? Text(empty) : Text(verbatim: s)
+    }
+}
+
+// MARK: - Отложенное сохранение
+//
+// Текст попадает в модель сразу, а на диск пишется после паузы в наборе — не на каждый символ.
+// Если пауз нет, запись всё равно идёт раз в несколько секунд. При закрытии окна, уходе
+// в другое приложение и выходе несохранённое записывается немедленно.
+
+@MainActor
+enum DeferredSave {
+    private static let pause: TimeInterval = 0.7
+    private static let maxWait: TimeInterval = 5
+
+    private static var context: ModelContext?
+    private static var firstChange: Date?
+    private static var task: Task<Void, Never>?
+    private static var observers: [NSObjectProtocol] = []
+
+    static func schedule(_ newContext: ModelContext) {
+        installObservers()
+        if let context, context !== newContext { flush() }
+        context = newContext
+
+        let started = firstChange ?? Date()
+        firstChange = started
+        let delay = min(pause, max(0, maxWait - Date().timeIntervalSince(started)))
+
+        task?.cancel()
+        task = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            flush()
+        }
+    }
+
+    /// Записывает отложенные изменения прямо сейчас.
+    static func flush() {
+        task?.cancel()
+        task = nil
+        firstChange = nil
+        guard let pending = context else { return }
+        context = nil
+        try? pending.save()
+    }
+
+    private static func installObservers() {
+        guard observers.isEmpty else { return }
+        let names = [NSApplication.willTerminateNotification,
+                     NSApplication.willResignActiveNotification,
+                     NSWindow.willCloseNotification]
+        // queue: nil — обработчик выполняется сразу, до закрытия окна или выхода.
+        observers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+                MainActor.assumeIsolated { flush() }
+            }
+        }
     }
 }
 

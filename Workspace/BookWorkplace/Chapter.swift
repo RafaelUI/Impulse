@@ -776,10 +776,11 @@ struct ChapterEditorView: View {
         .onAppear {
             // Загружаем дату последнего снапшота при открытии главы
             let id = chapter.id
-            let descriptor = FetchDescriptor<ChapterSnapshot>(
+            var descriptor = FetchDescriptor<ChapterSnapshot>(
                 predicate: #Predicate { $0.chapterID == id },
                 sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
             )
+            descriptor.fetchLimit = 1   // нужна только дата последнего
             if let latest = try? modelContext.fetch(descriptor).first {
                 lastSnapshotDate = latest.createdAt
             }
@@ -801,6 +802,10 @@ struct ChapterEditorView: View {
 
         // Оставляем не более 50 снапшотов на главу
         let id = chapter.id
+        let countDescriptor = FetchDescriptor<ChapterSnapshot>(
+            predicate: #Predicate { $0.chapterID == id }
+        )
+        guard let total = try? modelContext.fetchCount(countDescriptor), total > 50 else { return }
         let allDescriptor = FetchDescriptor<ChapterSnapshot>(
             predicate: #Predicate { $0.chapterID == id },
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]

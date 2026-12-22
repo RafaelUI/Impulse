@@ -115,7 +115,7 @@ struct FocusChapterEditorView: View {
         .onChange(of: chapter.text) { _, _ in
             chapter.updatedAt = Date()
             ActivityLog.record(chapter.project?.id)
-            try? modelContext.save()
+            DeferredSave.schedule(modelContext)
         }
     }
 
@@ -249,7 +249,7 @@ struct FocusSceneEditorView: View {
         .onChange(of: currentText.wrappedValue) { _, _ in
             scene.updatedAt = Date()
             ActivityLog.record(scene.project?.id)
-            try? modelContext.save()
+            DeferredSave.schedule(modelContext)
         }
     }
 

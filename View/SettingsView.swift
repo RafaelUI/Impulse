@@ -277,13 +277,25 @@ private struct SettingsStepperRow: View {
 
 // MARK: - Audit Section
 
+private extension ChapterSnapshot {
+    /// Последние `count` снимков, новые — первыми.
+    static func latest(_ count: Int) -> FetchDescriptor<ChapterSnapshot> {
+        var descriptor = FetchDescriptor<ChapterSnapshot>(
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = count
+        return descriptor
+    }
+}
+
 struct AuditSectionView: View {
-    @Query(sort: \ChapterSnapshot.createdAt, order: .reverse) private var snapshots: [ChapterSnapshot]
+    // Загружаем только показанные снимки: каждый хранит полный текст главы.
+    @Query(ChapterSnapshot.latest(5)) private var previewSnapshots: [ChapterSnapshot]
+    @Environment(\.modelContext) private var modelContext
     @State private var showAll = false
 
-    private var previewSnapshots: [ChapterSnapshot] { Array(snapshots.prefix(5)) }
-
     var body: some View {
+        let total = (try? modelContext.fetchCount(FetchDescriptor<ChapterSnapshot>())) ?? previewSnapshots.count
         VStack(alignment: .leading, spacing: 12) {
             Label(title: { Text("Журнал аудита") }, icon: { Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90") })
                 .font(.system(size: 13, weight: .semibold))
@@ -295,7 +307,7 @@ struct AuditSectionView: View {
                 .foregroundStyle(Color("SecondaryText").opacity(0.6))
                 .padding(.horizontal, 28)
 
-            if snapshots.isEmpty {
+            if previewSnapshots.isEmpty {
                 HStack {
                     Spacer()
                     VStack(spacing: 8) {
@@ -318,7 +330,7 @@ struct AuditSectionView: View {
                         }
                     }
 
-                    if snapshots.count > 5 {
+                    if total > 5 {
                         Divider()
                         Button {
                             showAll = true
@@ -326,7 +338,7 @@ struct AuditSectionView: View {
                             HStack {
                                 Spacer()
                                 HStack(spacing: 6) {
-                                    Text("Ещё \(snapshots.count - 5) снимков")
+                                    Text("Ещё \(total - 5) снимков")
                                         .font(.system(size: 12))
                                         .foregroundStyle(Color("SecondaryText").opacity(0.6))
                                     Image(systemName: "ellipsis")
@@ -346,7 +358,7 @@ struct AuditSectionView: View {
         }
         .padding(.bottom, 4)
         .sheet(isPresented: $showAll) {
-            AuditFullListView(snapshots: Array(snapshots.prefix(50)))
+            AuditFullListView()
         }
     }
 }
@@ -404,7 +416,7 @@ private struct AuditSnapshotRow: View {
 // MARK: - Audit Full List
 
 struct AuditFullListView: View {
-    let snapshots: [ChapterSnapshot]
+    @Query(ChapterSnapshot.latest(50)) private var snapshots: [ChapterSnapshot]
     @Environment(\.dismiss) private var dismiss
     @State private var selected: ChapterSnapshot? = nil
 

@@ -390,7 +390,7 @@ struct SceneEditorView: View {
         .onChange(of: currentText.wrappedValue) { _, _ in
             scene.updatedAt = Date()
             ActivityLog.record(scene.project?.id)
-            try? modelContext.save()
+            DeferredSave.schedule(modelContext)
         }
         .onChange(of: scene.persistentModelID) { _, _ in
             // При смене сцены восстанавливаем последний активный индекс
@@ -636,7 +636,7 @@ struct FullscreenSceneEditor: View {
         .onChange(of: currentText.wrappedValue) { _, _ in
             scene.updatedAt = Date()
             ActivityLog.record(scene.project?.id)
-            try? modelContext.save()
+            DeferredSave.schedule(modelContext)
             resetHideTimer()
         }
         .onContinuousHover { phase in
