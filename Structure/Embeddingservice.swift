@@ -1,8 +1,5 @@
 import Foundation
-import CoreML
 import Combine
-import NaturalLanguage
-import Tokenizers
 
 // MARK: - Search Result
 
@@ -50,7 +47,7 @@ enum SearchResultType: String {
 // MARK: - Chunking
 
 /// A text chunk produced by sentence-aware chunking. Carries its position within the parent.
-struct ChunkWithParent {
+nonisolated struct ChunkWithParent: Sendable {
     let chunkText: String
     let chunkIndex: Int
 }
@@ -69,18 +66,13 @@ final class EmbeddingService: ObservableObject {
 
     static let shared = EmbeddingService()
 
-    private var model: MLModel?
-    private var tokenizer: Tokenizer?
+    private var embedder: HarrierEmbedder?
 
-    /// Tunable cutoff. The current model is trained on ultrahard negatives, so it is
-    /// very sharp (one strong match, everything else far below). Recalibrate after
-    /// retraining on easy+hard negatives. Centralized here = one-line change.
-    static let semanticThreshold: Float = 0.2
-    private let seqLen   = 600                       // CoreML input is fixed [1,600]
-    private let padToken = 0                         // <pad>
-    private let eosToken = 1                         // <eos> — last-token pooling target
-    private let bosToken = 2                         // <bos>
-    private let queryPrefix = "Instruct: Retrieve semantically similar text\nQuery: "
+    /// Порог косинуса, ниже которого результат не показываем. Проверен для harrier-270m-lit
+    /// на романе из 31 главы и пробных проектах: лучшие оценки по посторонним запросам не выше
+    /// 0.22, верные ответы обычно 0.3–0.6, запросы из одного слова — от 0.28.
+    /// После замены весов откалибровать заново.
+    static let semanticThreshold: Float = 0.25
 
     @Published var isReady = false
     @Published var isSearching = false
@@ -90,45 +82,17 @@ final class EmbeddingService: ObservableObject {
     }
 
     private func load() async {
-        let loadedMLModel: MLModel? = await Task.detached(priority: .background) {
-            guard let url = Bundle.main.url(forResource: "harrier_literary", withExtension: "mlmodelc")
-                         ?? Bundle.main.url(forResource: "harrier_literary", withExtension: "mlpackage") else {
-                print("🔎HARRIER load: model NOT FOUND in bundle")
-                return nil
-            }
-            print("🔎HARRIER load: model url = \(url.lastPathComponent)")
-            let config = MLModelConfiguration()
-            config.computeUnits = .cpuAndNeuralEngine
-            do { return try MLModel(contentsOf: url, configuration: config) }
-            catch { print("🔎HARRIER load: MLModel init error = \(error)"); return nil }
-        }.value
-        let loadedModel: MLModel? = loadedMLModel
-
-        var loadedTokenizer: Tokenizer?
-                do {
-                    guard let cfgURL  = Bundle.main.url(forResource: "harrier_tokenizer_config", withExtension: "json"),
-                          let dataURL = Bundle.main.url(forResource: "harrier_tokenizer", withExtension: "json") else {
-                        print("🔎HARRIER load: tokenizer json NOT FOUND (проверь Copy Bundle Resources, не Compile Sources)")
-                        throw CocoaError(.fileNoSuchFile)
-                    }
-                    // Переиспользуем рабочий from(modelFolder:): складываем оба файла во временную
-                    // папку под именами, которые он ждёт.
-                    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("HarrierTok", isDirectory: true)
-                    try? FileManager.default.removeItem(at: dir)
-                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                    try FileManager.default.copyItem(at: cfgURL,  to: dir.appendingPathComponent("tokenizer_config.json"))
-                    try FileManager.default.copyItem(at: dataURL, to: dir.appendingPathComponent("tokenizer.json"))
-                    loadedTokenizer = try await AutoTokenizer.from(modelFolder: dir)
-                    print("🔎HARRIER load: tokenizer loaded via staged folder")
-                } catch {
-                    print("🔎HARRIER load: tokenizer error = \(error)")
-                }
-
-        self.model = loadedModel
-        self.tokenizer = loadedTokenizer
-        self.isReady = (loadedModel != nil && loadedTokenizer != nil)
-        print("🔎HARRIER load done: model=\(loadedModel != nil) tokenizer=\(loadedTokenizer != nil) isReady=\(self.isReady)")
-
+        guard let url = Bundle.main.url(forResource: HarrierEmbedder.folderName, withExtension: nil) else {
+            print("🔎HARRIER load: папка \(HarrierEmbedder.folderName) NOT FOUND in bundle")
+            return
+        }
+        do {
+            embedder = try await HarrierEmbedder(directory: url)
+            isReady = true
+            print("🔎HARRIER load done")
+        } catch {
+            print("🔎HARRIER load error = \(error)")
+        }
     }
 
     // MARK: - Главный метод поиска
@@ -295,7 +259,7 @@ final class EmbeddingService: ObservableObject {
         onResult: @escaping (SearchResult) -> Void
     ) async {
         guard isReady else { return }
-        guard let queryEmbedding = embed(text: query, isQuery: true) else { print("🔎HARRIER query embed FAILED (isReady=\(isReady))"); return }
+        guard let queryEmbedding = await embed(text: query, isQuery: true) else { print("🔎HARRIER query embed FAILED (isReady=\(isReady))"); return }
 
         for chapter in chapters {
             guard !chapter.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
@@ -303,14 +267,14 @@ final class EmbeddingService: ObservableObject {
             guard !fullText.isEmpty else { continue }
 
             // Sentence-aware chunking with overlap
-            let chunks = chunkText(fullText)
+            let chunks = await chunkText(fullText)
             guard !chunks.isEmpty else { continue }
 
             var bestScore: Float = 0
             var bestChunkText = ""
 
             for chunk in chunks {
-                guard let chunkEmb = embed(text: chunk.chunkText) else { continue }
+                guard let chunkEmb = await embed(text: chunk.chunkText) else { continue }
                 let score = cosineSimilarity(queryEmbedding, chunkEmb)
                 if score > bestScore {
                     bestScore = score
@@ -318,6 +282,7 @@ final class EmbeddingService: ObservableObject {
                 }
             }
 
+            guard !Task.isCancelled else { return }
             print("🔎HARRIER bestScore=\(bestScore) (threshold \(threshold))")
             if bestScore > threshold {
                 // Small-to-Big: matched via chunk, return parent chapter; chunk text is the snippet
@@ -343,21 +308,21 @@ final class EmbeddingService: ObservableObject {
         onResult: @escaping (SearchResult) -> Void
     ) async {
         guard isReady else { return }
-        guard let queryEmbedding = embed(text: query, isQuery: true) else { print("🔎HARRIER query embed FAILED (isReady=\(isReady))"); return }
+        guard let queryEmbedding = await embed(text: query, isQuery: true) else { print("🔎HARRIER query embed FAILED (isReady=\(isReady))"); return }
 
         for scene in scenes {
             let variationTexts = scene.variations.map { $0.text }.filter { !$0.isEmpty }
             let fullText = ([scene.title] + variationTexts).filter { !$0.isEmpty }.joined(separator: " ")
             guard !fullText.isEmpty else { continue }
 
-            let chunks = chunkText(fullText)
+            let chunks = await chunkText(fullText)
             guard !chunks.isEmpty else { continue }
 
             var bestScore: Float = 0
             var bestChunkText = ""
 
             for chunk in chunks {
-                guard let chunkEmb = embed(text: chunk.chunkText) else { continue }
+                guard let chunkEmb = await embed(text: chunk.chunkText) else { continue }
                 let score = cosineSimilarity(queryEmbedding, chunkEmb)
                 if score > bestScore {
                     bestScore = score
@@ -365,6 +330,7 @@ final class EmbeddingService: ObservableObject {
                 }
             }
 
+            guard !Task.isCancelled else { return }
             print("🔎HARRIER bestScore=\(bestScore) (threshold \(threshold))")
             if bestScore > threshold {
                 // Small-to-Big: matched via chunk, return parent scene
@@ -385,7 +351,7 @@ final class EmbeddingService: ObservableObject {
 
     func semanticSearch(query: String, in project: WritingProject) async -> [SearchResult] {
         guard isReady else { return [] }
-        guard let queryEmbedding = embed(text: query, isQuery: true) else { return [] }
+        guard let queryEmbedding = await embed(text: query, isQuery: true) else { return [] }
 
         var results: [SearchResult] = []
 
@@ -393,11 +359,11 @@ final class EmbeddingService: ObservableObject {
             let text = [chapter.title, chapter.text].filter { !$0.isEmpty }.joined(separator: " ")
             guard !text.isEmpty else { continue }
 
-            let chunks = chunkText(text)
+            let chunks = await chunkText(text)
             var bestScore: Float = 0
             var bestChunkText = ""
             for chunk in chunks {
-                guard let emb = embed(text: chunk.chunkText) else { continue }
+                guard let emb = await embed(text: chunk.chunkText) else { continue }
                 let score = cosineSimilarity(queryEmbedding, emb)
                 if score > bestScore { bestScore = score; bestChunkText = chunk.chunkText }
             }
@@ -417,7 +383,7 @@ final class EmbeddingService: ObservableObject {
             let text = [character.name, character.role, character.biography,
                         character.appearance, character.plotRole]
                 .filter { !$0.isEmpty }.joined(separator: " ")
-            guard !text.isEmpty, let emb = embed(text: text) else { continue }
+            guard !text.isEmpty, let emb = await embed(text: text) else { continue }
             let score = cosineSimilarity(queryEmbedding, emb)
             if score > EmbeddingService.semanticThreshold {
                 let snippet = [character.role, character.biography].first(where: { !$0.isEmpty }) ?? ""
@@ -509,112 +475,17 @@ final class EmbeddingService: ObservableObject {
 
     // MARK: - Sentence-Aware Chunking with Overlap
 
-    /// Public API: splits `text` into sentence-aware chunks with ~30-token overlap between neighbors.
-    func chunkText(_ text: String) -> [ChunkWithParent] {
-        chunkBySentences(text)
-    }
-
-    private func chunkBySentences(
-        _ text: String,
-        maxContentTokens: Int = 480,
-        overlapBudget: Int = 64
-    ) -> [ChunkWithParent] {
-        let nlTokenizer = NLTokenizer(unit: .sentence)
-        nlTokenizer.string = text
-
-        var sentences: [String] = []
-        nlTokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
-            let s = String(text[range]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !s.isEmpty { sentences.append(s) }
-            return true
-        }
-
-        guard !sentences.isEmpty else {
-            return text.isEmpty ? [] : [ChunkWithParent(chunkText: text, chunkIndex: 0)]
-        }
-
-        var result: [ChunkWithParent] = []
-        var windowSentences: [String] = []
-        var windowTokens = 0
-
-        for sentence in sentences {
-            let st = tokenCount(sentence)
-
-            if windowTokens + st > maxContentTokens, !windowSentences.isEmpty {
-                // Flush the current window
-                result.append(ChunkWithParent(
-                    chunkText: windowSentences.joined(separator: " "),
-                    chunkIndex: result.count
-                ))
-                // Build overlap: take trailing sentences up to overlapBudget tokens
-                var overlap: [String] = []
-                var overlapTokens = 0
-                for s in windowSentences.reversed() {
-                    let t = tokenCount(s)
-                    guard overlapTokens + t <= overlapBudget else { break }
-                    overlap.insert(s, at: 0)
-                    overlapTokens += t
-                }
-                windowSentences = overlap
-                windowTokens = overlapTokens
-            }
-
-            windowSentences.append(sentence)
-            windowTokens += st
-        }
-
-        if !windowSentences.isEmpty {
-            result.append(ChunkWithParent(
-                chunkText: windowSentences.joined(separator: " "),
-                chunkIndex: result.count
-            ))
-        }
-
-        return result
-    }
-
-    /// Token count for chunk-sizing purposes — uses the real Gemma tokenizer.
-    private func tokenCount(_ text: String) -> Int {
-        tokenizer?.encode(text: text).count ?? text.split(whereSeparator: { $0.isWhitespace }).count
+    /// Public API: splits `text` into sentence-aware chunks with a small overlap between neighbors.
+    func chunkText(_ text: String) async -> [ChunkWithParent] {
+        await embedder?.chunks(of: text) ?? []
     }
 
     // MARK: - Embedding
 
-    private func embed(text: String, isQuery: Bool = false) -> [Float]? {
-        guard let model, let tokenizer else { print("🔎HARRIER embed: model/tokenizer nil"); return nil }
-        let prepared = isQuery ? (queryPrefix + text) : text
-        var ids = tokenizer.encode(text: prepared)          // adds <bos> … <eos>
-        guard !ids.isEmpty else { return nil }
-        // Truncate but keep the trailing <eos> (the pooled position)
-        if ids.count > seqLen { ids = Array(ids.prefix(seqLen - 1)) + [eosToken] }
-        // LEFT padding: the model pools the FIXED last index, so real text must end at seqLen-1
-        let padCount = seqLen - ids.count
-        let inputIDs = [Int](repeating: padToken, count: padCount) + ids
-        let mask     = [Int](repeating: 0, count: padCount) + [Int](repeating: 1, count: ids.count)
-        guard let idsArr = makeMultiArray(inputIDs), let maskArr = makeMultiArray(mask) else {
-            print("🔎HARRIER embed: makeMultiArray failed"); return nil
-        }
-        do {
-            let provider = try MLDictionaryFeatureProvider(
-                dictionary: ["input_ids": idsArr, "attention_mask": maskArr])
-            let output = try model.prediction(from: provider)
-            guard let emb = output.featureValue(for: "embedding")?.multiArrayValue else {
-                print("🔎HARRIER embed: no 'embedding' output feature"); return nil
-            }
-            var result = [Float](repeating: 0, count: emb.count)
-            for i in 0..<emb.count { result[i] = emb[i].floatValue }
-            return result
-        } catch {
-            print("🔎HARRIER embed PREDICTION ERROR: \(error)")
-            return nil
-        }
-    }
-    // MARK: - CoreML input helper
-
-    private func makeMultiArray(_ values: [Int]) -> MLMultiArray? {
-        guard let arr = try? MLMultiArray(shape: [1, NSNumber(value: seqLen)], dataType: .int32) else { return nil }
-        for (i, v) in values.prefix(seqLen).enumerated() { arr[i] = NSNumber(value: Int32(v)) }
-        return arr
+    /// nil — модель не загружена или поиск уже отменён.
+    private func embed(text: String, isQuery: Bool = false) async -> [Float]? {
+        guard let embedder, !Task.isCancelled else { return nil }
+        return await embedder.embed(text, isQuery: isQuery)
     }
 
     private func cosineSimilarity(_ a: [Float], _ b: [Float]) -> Float {

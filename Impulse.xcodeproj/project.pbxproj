@@ -23,9 +23,19 @@
 		126525A62F752AA800C12568 /* AppleSignInManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 126525A52F752AA800C12568 /* AppleSignInManager.swift */; };
 		126525A82F75353900C12568 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 126525A72F75353900C12568 /* PrivacyInfo.xcprivacy */; };
 		1267BBB62F654D5200867B1D /* KeyboardShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1267BBB52F654D5200867B1D /* KeyboardShortcuts.swift */; };
+		12AA06B12FF0000000000001 /* HarrierEmbedder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA06B02FF0000000000001 /* HarrierEmbedder.swift */; };
+		12AA06B32FF0000000000001 /* MLXEmbedders in Frameworks */ = {isa = PBXBuildFile; productRef = 12AA06B22FF0000000000001 /* MLXEmbedders */; };
+		12AA08022FF0000000000001 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = 12AA08012FF0000000000001 /* MLXLMCommon */; };
 		12DB1069301932070033A66F /* Hub in Frameworks */ = {isa = PBXBuildFile; productRef = 127F22772FE0D91900B3088E /* Hub */; };
 		12DB106A301932070033A66F /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = 127F22792FE0D91900B3088E /* Tokenizers */; };
 		12DB106B301932070033A66F /* Transformers in Frameworks */ = {isa = PBXBuildFile; productRef = 127F227B2FE0D91900B3088E /* Transformers */; };
+		12DFAF8930DACFC500CCD113 /* MLX in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF8830DACFC500CCD113 /* MLX */; };
+		12DFAF8B30DACFC500CCD113 /* MLXFFT in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF8A30DACFC500CCD113 /* MLXFFT */; };
+		12DFAF8D30DACFC500CCD113 /* MLXFast in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF8C30DACFC500CCD113 /* MLXFast */; };
+		12DFAF8F30DACFC500CCD113 /* MLXLinalg in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF8E30DACFC500CCD113 /* MLXLinalg */; };
+		12DFAF9130DACFC500CCD113 /* MLXNN in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF9030DACFC500CCD113 /* MLXNN */; };
+		12DFAF9330DACFC500CCD113 /* MLXOptimizers in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF9230DACFC500CCD113 /* MLXOptimizers */; };
+		12DFAF9530DACFC500CCD113 /* MLXRandom in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF9430DACFC500CCD113 /* MLXRandom */; };
 		12E074FD2F54966800D8F380 /* Quicksearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12E074FC2F54965D00D8F380 /* Quicksearch.swift */; };
 		CC0000012FA0000000000001 /* ConstellationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000002FA0000000000001 /* ConstellationView.swift */; };
 /* End PBXBuildFile section */
@@ -50,9 +60,20 @@
 		126525A52F752AA800C12568 /* AppleSignInManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSignInManager.swift; sourceTree = "<group>"; };
 		126525A72F75353900C12568 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		1267BBB52F654D5200867B1D /* KeyboardShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardShortcuts.swift; sourceTree = "<group>"; };
+		12AA06B02FF0000000000001 /* HarrierEmbedder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarrierEmbedder.swift; sourceTree = "<group>"; };
 		12E074FC2F54965D00D8F380 /* Quicksearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Quicksearch.swift; sourceTree = "<group>"; };
 		CC0000002FA0000000000001 /* ConstellationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConstellationView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		12AA07002FF0000000000001 /* Exceptions for "LitNeuron" folder in "Impulse" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"harrier-0.6b-mlx",
+			);
+			target = 121342E12F5045FE00B85F30 /* Impulse */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		121342E42F5045FE00B85F30 /* View */ = {
@@ -67,6 +88,13 @@
 		};
 		127F22992FE0DCC300B3088E /* LitNeuron */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				12AA07002FF0000000000001 /* Exceptions for "LitNeuron" folder in "Impulse" target */,
+			);
+			explicitFolders = (
+				"harrier-0.6b-mlx",
+				"harrier-270m-lit",
+			);
 			path = LitNeuron;
 			sourceTree = "<group>";
 		};
@@ -77,9 +105,18 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				12DFAF9330DACFC500CCD113 /* MLXOptimizers in Frameworks */,
 				12DB106B301932070033A66F /* Transformers in Frameworks */,
+				12DFAF8F30DACFC500CCD113 /* MLXLinalg in Frameworks */,
+				12DFAF9530DACFC500CCD113 /* MLXRandom in Frameworks */,
+				12AA06B32FF0000000000001 /* MLXEmbedders in Frameworks */,
+				12AA08022FF0000000000001 /* MLXLMCommon in Frameworks */,
+				12DFAF9130DACFC500CCD113 /* MLXNN in Frameworks */,
 				12DB106A301932070033A66F /* Tokenizers in Frameworks */,
+				12DFAF8930DACFC500CCD113 /* MLX in Frameworks */,
+				12DFAF8D30DACFC500CCD113 /* MLXFast in Frameworks */,
 				12DB1069301932070033A66F /* Hub in Frameworks */,
+				12DFAF8B30DACFC500CCD113 /* MLXFFT in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -115,6 +152,7 @@
 				12E074FC2F54965D00D8F380 /* Quicksearch.swift */,
 				124A08C52F547E090070504C /* Search.swift */,
 				124A08C32F547D670070504C /* Embeddingservice.swift */,
+				12AA06B02FF0000000000001 /* HarrierEmbedder.swift */,
 				121342F02F50461200B85F30 /* DataBase.swift */,
 				1212476C2F5D61CC006EA54A /* ProjectSearchView.swift */,
 				121247A82F5EDA08006EA54A /* ExportService.swift */,
@@ -181,6 +219,15 @@
 				127F22772FE0D91900B3088E /* Hub */,
 				127F22792FE0D91900B3088E /* Tokenizers */,
 				127F227B2FE0D91900B3088E /* Transformers */,
+				12AA06B22FF0000000000001 /* MLXEmbedders */,
+				12AA08012FF0000000000001 /* MLXLMCommon */,
+				12DFAF8830DACFC500CCD113 /* MLX */,
+				12DFAF8A30DACFC500CCD113 /* MLXFFT */,
+				12DFAF8C30DACFC500CCD113 /* MLXFast */,
+				12DFAF8E30DACFC500CCD113 /* MLXLinalg */,
+				12DFAF9030DACFC500CCD113 /* MLXNN */,
+				12DFAF9230DACFC500CCD113 /* MLXOptimizers */,
+				12DFAF9430DACFC500CCD113 /* MLXRandom */,
 			);
 			productName = Impulse;
 			productReference = 121342E22F5045FE00B85F30 /* Impulse.app */;
@@ -215,7 +262,8 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				127F22762FE0D91900B3088E /* XCRemoteSwiftPackageReference "swift-transformers" */,
-				12DB106630192FAC0033A66F /* XCRemoteSwiftPackageReference "mlx-swift-examples" */,
+				12AA08002FF0000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */,
+				12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 121342E32F5045FE00B85F30 /* Products */;
@@ -255,6 +303,7 @@
 				121247A72F5E9E6C006EA54A /* SceneComparisonView.swift in Sources */,
 				1212478B2F5E950D006EA54A /* ScreenTimelineNodeSidebar.swift in Sources */,
 				124A08C42F547D720070504C /* Embeddingservice.swift in Sources */,
+				12AA06B12FF0000000000001 /* HarrierEmbedder.swift in Sources */,
 				1212476D2F5D61CC006EA54A /* ProjectSearchView.swift in Sources */,
 				124A08C62F547E0E0070504C /* Search.swift in Sources */,
 				121343052F505E8C00B85F30 /* ScreenplayWorkspaceView.swift in Sources */,
@@ -554,16 +603,24 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/huggingface/swift-transformers";
 			requirement = {
-				kind = upToNextMinorVersion;
-				minimumVersion = 1.0.0;
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.4.0;
 			};
 		};
-		12DB106630192FAC0033A66F /* XCRemoteSwiftPackageReference "mlx-swift-examples" */ = {
+		12AA08002FF0000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ml-explore/mlx-swift-examples";
+			repositoryURL = "https://github.com/ml-explore/mlx-swift-lm";
 			requirement = {
 				kind = exactVersion;
-				version = 2.29.1;
+				version = 3.33.0;
+			};
+		};
+		12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ml-explore/mlx-swift.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.33.1;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -583,6 +640,51 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 127F22762FE0D91900B3088E /* XCRemoteSwiftPackageReference "swift-transformers" */;
 			productName = Transformers;
+		};
+		12AA06B22FF0000000000001 /* MLXEmbedders */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 12AA08002FF0000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
+			productName = MLXEmbedders;
+		};
+		12DFAF8830DACFC500CCD113 /* MLX */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLX;
+		};
+		12DFAF8A30DACFC500CCD113 /* MLXFFT */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLXFFT;
+		};
+		12DFAF8C30DACFC500CCD113 /* MLXFast */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLXFast;
+		};
+		12DFAF8E30DACFC500CCD113 /* MLXLinalg */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLXLinalg;
+		};
+		12DFAF9030DACFC500CCD113 /* MLXNN */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLXNN;
+		};
+		12DFAF9230DACFC500CCD113 /* MLXOptimizers */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLXOptimizers;
+		};
+		12DFAF9430DACFC500CCD113 /* MLXRandom */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */;
+			productName = MLXRandom;
+		};
+		12AA08012FF0000000000001 /* MLXLMCommon */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 12AA08002FF0000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
+			productName = MLXLMCommon;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

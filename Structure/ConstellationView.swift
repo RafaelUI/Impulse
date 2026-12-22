@@ -34,6 +34,12 @@ struct ConstellationNode: Identifiable, Equatable {
 private let kMaxOrbit: CGFloat = 220
 private let kMinOrbit: CGFloat = 50
 
+// Пороги оформления под оценки harrier-270m-lit: верные ответы обычно 0.3–0.6,
+// посторонние запросы почти всегда ниже 0.2.
+private let kWeakScore: Float = 0.3     // ниже — толстый контур, «слабое совпадение»
+private let kEdgeScore: Float = 0.4     // выше — линия к запросу
+private let kGlowScore: Float = 0.5     // выше — свечение
+
 private func orbitalLayout(nodes: [ConstellationNode]) -> [ConstellationNode] {
     guard !nodes.isEmpty else { return [] }
     var pts = nodes
@@ -285,7 +291,7 @@ struct ConstellationView: View {
         // Обратная анимация
         if isReturning, returnStart > 0 {
             let prog = CGFloat(min((t - returnStart) / 0.3, 1.0))
-            for n in returnNodes where n.score > 0.5 {
+            for n in returnNodes where n.score > kEdgeScore {
                 let end = CGPoint(x: n.position.x * (1 - prog), y: n.position.y * (1 - prog))
                 var p = Path(); p.move(to: .zero); p.addLine(to: end)
                 ctx.stroke(p,
@@ -298,7 +304,7 @@ struct ConstellationView: View {
         guard appeared, animStart > 0 else { return }
         let elapsed = t - animStart
 
-        for (i, n) in laid.enumerated() where n.score > 0.5 {
+        for (i, n) in laid.enumerated() where n.score > kEdgeScore {
             let delay    = Double(i) * 0.06
             let prog     = CGFloat(springEase(max(0, elapsed - delay) / 0.6))
             guard prog > 0.05 else { continue }
@@ -357,8 +363,8 @@ struct ConstellationView: View {
             let col    = nodeColor(for: n.type)
             let hov    = n.id == hoveredID
 
-            // Glow: score > 0.6 → one circle; score < 0.4 → none
-            if n.score > 0.6 {
+            // Glow: only for strong matches
+            if n.score > kGlowScore {
                 var gc = ctx
                 gc.addFilter(.blur(radius: 9))
                 gc.fill(Path(ellipseIn: box(pos, r * 2.2)),
@@ -377,12 +383,12 @@ struct ConstellationView: View {
                 with: .color(col.opacity((hov ? 1.0 : 0.85) * Double(fadeIn))))
 
             // Low-score nodes: thicker outline, no fill glow
-            let strokeOpacity = n.score < 0.4
+            let strokeOpacity = n.score < kWeakScore
                 ? 0.32 * Double(fadeIn)
                 : (hov ? 0.65 : 0.18) * Double(fadeIn)
             ctx.stroke(Path(ellipseIn: box(pos, r)),
                 with: .color(.white.opacity(strokeOpacity)),
-                lineWidth: hov ? 1.5 : (n.score < 0.4 ? 1.0 : 0.75))
+                lineWidth: hov ? 1.5 : (n.score < kWeakScore ? 1.0 : 0.75))
 
             // Label fades in during final third of animation
             if rawProg > 0.65 {

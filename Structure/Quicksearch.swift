@@ -93,7 +93,7 @@ struct WorkspaceSearchBar: View {
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
-            // Тулбар-поиск — только по ключевым словам, быстро и без CoreML
+            // Тулбар-поиск — только по ключевым словам, быстро и без модели
             var found = service.keywordSearch(query: text, in: project)
             if let allowed = allowedTypes {
                 found = found.filter { allowed.contains($0.type) }

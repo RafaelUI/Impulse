@@ -1,0 +1,209 @@
+import Foundation
+import MLX
+import MLXEmbedders
+import MLXLMCommon
+import NaturalLanguage
+import Tokenizers
+
+/// Harrier-OSS 270M (Gemma 3, 8 бит), дообученная на литературе, на MLX.
+///
+/// - вход переменной длины: паддинг и маска не нужны;
+/// - вектор берётся из hiddenStates с последнего токена, им обязан быть <eos>.
+///   pooledOutput библиотеки не подходит: он усредняет все токены;
+/// - размерность вектора 640.
+///
+/// Актор: вычисления идут вне главного потока и строго по одному.
+actor HarrierEmbedder {
+
+    /// Папка модели в бандле: config.json, model.safetensors, tokenizer.json, tokenizer_config.json.
+    static let folderName = "harrier-270m-lit"
+
+    /// <bos> + не больше 698 токенов текста + <eos> — длина, на которой модель обучали.
+    private static let maxContentTokens = 698
+    private static let bosToken = 2
+    private static let eosToken = 1
+    private static let queryPrefix = "Instruct: Given a search query, retrieve relevant passages that answer the query\nQuery: "
+
+    private let container: EmbedderModelContainer
+    private let tokenizer: any MLXLMCommon.Tokenizer
+
+    /// Векторы уже прочитанных фрагментов: повторный запрос считает только сам запрос.
+    private let cache = NSCache<NSString, Vector>()
+    /// Нарезка текста на фрагменты. Ключ — сам текст: правка главы сбрасывает только её.
+    private let chunkCache = NSCache<NSString, Chunks>()
+
+    private nonisolated final class Vector {
+        let values: [Float]
+        init(_ values: [Float]) { self.values = values }
+    }
+
+    private nonisolated final class Chunks {
+        let values: [ChunkWithParent]
+        init(_ values: [ChunkWithParent]) { self.values = values }
+    }
+
+    init(directory: URL) async throws {
+        // Длины фрагментов разные, без лимита MLX копил бы буферы под каждую из них.
+        MLX.Memory.cacheLimit = 128 * 1024 * 1024
+        container = try await EmbedderModelFactory.shared.loadContainer(
+            from: directory, using: HarrierTokenizerLoader())
+        tokenizer = await container.tokenizer
+        cache.countLimit = 20_000   // ~50 МБ векторов
+        chunkCache.countLimit = 1_000
+    }
+
+    /// Число токенов без служебных <bos> и <eos>.
+    func tokenCount(_ text: String) -> Int {
+        tokenizer.encode(text: text, addSpecialTokens: false).count
+    }
+
+    // MARK: - Фрагменты
+
+    /// Режет текст по предложениям с небольшим перекрытием соседних фрагментов.
+    func chunks(of text: String) -> [ChunkWithParent] {
+        let key = text as NSString
+        if let hit = chunkCache.object(forKey: key) { return hit.values }
+        let result = split(text)
+        chunkCache.setObject(Chunks(result), forKey: key)
+        return result
+    }
+
+    private func split(
+        _ text: String,
+        maxContentTokens: Int = 480,
+        overlapBudget: Int = 65
+    ) -> [ChunkWithParent] {
+        let nlTokenizer = NLTokenizer(unit: .sentence)
+        nlTokenizer.string = text
+
+        var sentences: [String] = []
+        nlTokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
+            let s = Self.cleaned(String(text[range]))
+            if !s.isEmpty { sentences.append(s) }
+            return true
+        }
+
+        guard !sentences.isEmpty else {
+            return text.isEmpty ? [] : [ChunkWithParent(chunkText: text, chunkIndex: 0)]
+        }
+
+        var result: [ChunkWithParent] = []
+        var windowSentences: [String] = []
+        var windowTokens = 0
+
+        for sentence in sentences {
+            let st = tokenCount(sentence)
+
+            if windowTokens + st > maxContentTokens, !windowSentences.isEmpty {
+                // Flush the current window
+                result.append(ChunkWithParent(
+                    chunkText: windowSentences.joined(separator: " "),
+                    chunkIndex: result.count
+                ))
+                // Build overlap: take trailing sentences up to overlapBudget tokens
+                var overlap: [String] = []
+                var overlapTokens = 0
+                for s in windowSentences.reversed() {
+                    let t = tokenCount(s)
+                    guard overlapTokens + t <= overlapBudget else { break }
+                    overlap.insert(s, at: 0)
+                    overlapTokens += t
+                }
+                windowSentences = overlap
+                windowTokens = overlapTokens
+            }
+
+            windowSentences.append(sentence)
+            windowTokens += st
+        }
+
+        if !windowSentences.isEmpty {
+            result.append(ChunkWithParent(
+                chunkText: windowSentences.joined(separator: " "),
+                chunkIndex: result.count
+            ))
+        }
+
+        return result
+    }
+
+    // MARK: - Очистка
+
+    /// Приводит текст к виду обучающего корпуса: NFC, без мягких переносов и
+    /// пробелов нулевой ширины, любые пробельные символы — одним пробелом.
+    /// Неразрывные пробелы и мягкие переносы из веба, FB2 и Word заметно сдвигают вектор.
+    nonisolated static func cleaned(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for s in text.precomposedStringWithCanonicalMapping.unicodeScalars
+        where s != "\u{00AD}" && s != "\u{200B}" && s != "\u{FEFF}" {
+            scalars.append(s)
+        }
+        return String(scalars).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    // MARK: - Вектор
+
+    /// Токены ровно в том виде, в каком их получает модель.
+    func tokenIDs(_ text: String) -> [Int] {
+        let content = tokenizer.encode(text: text, addSpecialTokens: false)
+        return [Self.bosToken] + content.prefix(Self.maxContentTokens) + [Self.eosToken]
+    }
+
+    /// L2-нормированный вектор: косинус двух векторов равен их скалярному произведению.
+    /// nil — модель не вернула скрытые состояния.
+    func embed(_ text: String, isQuery: Bool = false) async -> [Float]? {
+        // Чистим только текст пользователя: в префиксе запроса перенос строки нужен.
+        let user = Self.cleaned(text)
+        let prepared = isQuery ? Self.queryPrefix + user : user
+        let key = prepared as NSString
+        if let hit = cache.object(forKey: key) { return hit.values }
+
+        let ids = tokenIDs(prepared).map(Int32.init)
+        let values: [Float]? = await container.perform { context in
+            let input = MLXArray(ids).reshaped(1, -1)
+            let output = context.model(input, positionIds: nil, tokenTypeIds: nil, attentionMask: nil)
+            guard let hidden = output.hiddenStates else { return nil }
+            // Нормируем во float32: веса в bfloat16, и там норма заметно теряет точность.
+            let last = hidden[0, hidden.dim(1) - 1].asType(.float32)
+            return (last / sqrt(sum(last * last))).asArray(Float.self)
+        }
+        guard let values else { return nil }
+
+        cache.setObject(Vector(values), forKey: key)
+        return values
+    }
+}
+
+// MARK: - Токенизатор
+
+/// Мост от токенизатора swift-transformers к протоколу mlx-swift-lm.
+private nonisolated struct HarrierTokenizer: MLXLMCommon.Tokenizer {
+    let base: any Tokenizers.Tokenizer
+
+    func encode(text: String, addSpecialTokens: Bool) -> [Int] {
+        base.encode(text: text, addSpecialTokens: addSpecialTokens)
+    }
+    func decode(tokenIds: [Int], skipSpecialTokens: Bool) -> String {
+        base.decode(tokens: tokenIds, skipSpecialTokens: skipSpecialTokens)
+    }
+    func convertTokenToId(_ token: String) -> Int? { base.convertTokenToId(token) }
+    func convertIdToToken(_ id: Int) -> String? { base.convertIdToToken(id) }
+    var bosToken: String? { base.bosToken }
+    var eosToken: String? { base.eosToken }
+    var unknownToken: String? { base.unknownToken }
+
+    /// Эмбеддинг-модели шаблон чата не нужен.
+    func applyChatTemplate(
+        messages: [[String: any Sendable]],
+        tools: [[String: any Sendable]]?,
+        additionalContext: [String: any Sendable]?
+    ) throws -> [Int] {
+        throw CocoaError(.featureUnsupported)
+    }
+}
+
+private nonisolated struct HarrierTokenizerLoader: TokenizerLoader {
+    func load(from directory: URL) async throws -> any MLXLMCommon.Tokenizer {
+        HarrierTokenizer(base: try await AutoTokenizer.from(modelFolder: directory))
+    }
+}
