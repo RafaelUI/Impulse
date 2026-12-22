@@ -176,7 +176,9 @@ actor HarrierEmbedder {
 
 // MARK: - Токенизатор
 
-/// Мост от токенизатора swift-transformers к протоколу mlx-swift-lm.
+/// Мост от токенизатора swift-tokenizers к протоколу mlx-swift-lm.
+/// Версия пакета закреплена (1.2.0): токены сверены с эталоном Hugging Face.
+/// Перед обновлением пакета сверить заново — от токенов зависят векторы.
 private nonisolated struct HarrierTokenizer: MLXLMCommon.Tokenizer {
     let base: any Tokenizers.Tokenizer
 
