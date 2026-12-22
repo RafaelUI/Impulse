@@ -256,12 +256,16 @@ final class EmbeddingService: ObservableObject {
         query: String,
         chapters: [Chapter],
         threshold: Float = EmbeddingService.semanticThreshold,
+        onProgress: @escaping () -> Void = {},
         onResult: @escaping (SearchResult) -> Void
     ) async {
         guard isReady else { return }
         guard let queryEmbedding = await embed(text: query, isQuery: true) else { print("🔎HARRIER query embed FAILED (isReady=\(isReady))"); return }
 
         for chapter in chapters {
+            // Прогресс считаем по всем просмотренным, а не только по найденным
+            defer { if !Task.isCancelled { onProgress() } }
+
             guard !chapter.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             let fullText = [chapter.title, chapter.text].filter { !$0.isEmpty }.joined(separator: " ")
             guard !fullText.isEmpty else { continue }
@@ -305,12 +309,16 @@ final class EmbeddingService: ObservableObject {
         query: String,
         scenes: [ScreenScene],
         threshold: Float = EmbeddingService.semanticThreshold,
+        onProgress: @escaping () -> Void = {},
         onResult: @escaping (SearchResult) -> Void
     ) async {
         guard isReady else { return }
         guard let queryEmbedding = await embed(text: query, isQuery: true) else { print("🔎HARRIER query embed FAILED (isReady=\(isReady))"); return }
 
         for scene in scenes {
+            // Прогресс считаем по всем просмотренным, а не только по найденным
+            defer { if !Task.isCancelled { onProgress() } }
+
             let variationTexts = scene.variations.map { $0.text }.filter { !$0.isEmpty }
             let fullText = ([scene.title] + variationTexts).filter { !$0.isEmpty }.joined(separator: " ")
             guard !fullText.isEmpty else { continue }

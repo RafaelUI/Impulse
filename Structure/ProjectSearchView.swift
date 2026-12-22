@@ -208,13 +208,13 @@ struct ProjectSearchView: View {
 
             await service.semanticSceneSearch(
                 query: query,
-                scenes: scenes
+                scenes: scenes,
+                onProgress: { semanticProgress += 1 }
             ) { result in
                 var updated = semanticResults
                 updated.append(result)
                 updated.sort { $0.score > $1.score }
                 semanticResults = updated
-                semanticProgress += 1
             }
         } else if scope.allowSemanticChapters {
             let chapters = project.chapters ?? []
@@ -229,13 +229,13 @@ struct ProjectSearchView: View {
 
             await service.semanticChapterSearch(
                 query: query,
-                chapters: chapters
+                chapters: chapters,
+                onProgress: { semanticProgress += 1 }
             ) { result in
                 var updated = semanticResults
                 updated.append(result)
                 updated.sort { $0.score > $1.score }
                 semanticResults = updated
-                semanticProgress += 1
             }
         }
 
