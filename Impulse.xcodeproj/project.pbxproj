@@ -26,9 +26,7 @@
 		12AA06B12FF0000000000001 /* HarrierEmbedder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA06B02FF0000000000001 /* HarrierEmbedder.swift */; };
 		12AA06B32FF0000000000001 /* MLXEmbedders in Frameworks */ = {isa = PBXBuildFile; productRef = 12AA06B22FF0000000000001 /* MLXEmbedders */; };
 		12AA08022FF0000000000001 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = 12AA08012FF0000000000001 /* MLXLMCommon */; };
-		12DB1069301932070033A66F /* Hub in Frameworks */ = {isa = PBXBuildFile; productRef = 127F22772FE0D91900B3088E /* Hub */; };
 		12DB106A301932070033A66F /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = 127F22792FE0D91900B3088E /* Tokenizers */; };
-		12DB106B301932070033A66F /* Transformers in Frameworks */ = {isa = PBXBuildFile; productRef = 127F227B2FE0D91900B3088E /* Transformers */; };
 		12DFAF8930DACFC500CCD113 /* MLX in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF8830DACFC500CCD113 /* MLX */; };
 		12DFAF8B30DACFC500CCD113 /* MLXFFT in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF8A30DACFC500CCD113 /* MLXFFT */; };
 		12DFAF8D30DACFC500CCD113 /* MLXFast in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF8C30DACFC500CCD113 /* MLXFast */; };
@@ -92,7 +90,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				12DFAF9330DACFC500CCD113 /* MLXOptimizers in Frameworks */,
-				12DB106B301932070033A66F /* Transformers in Frameworks */,
 				12DFAF8F30DACFC500CCD113 /* MLXLinalg in Frameworks */,
 				12DFAF9530DACFC500CCD113 /* MLXRandom in Frameworks */,
 				12AA06B32FF0000000000001 /* MLXEmbedders in Frameworks */,
@@ -101,7 +98,6 @@
 				12DB106A301932070033A66F /* Tokenizers in Frameworks */,
 				12DFAF8930DACFC500CCD113 /* MLX in Frameworks */,
 				12DFAF8D30DACFC500CCD113 /* MLXFast in Frameworks */,
-				12DB1069301932070033A66F /* Hub in Frameworks */,
 				12DFAF8B30DACFC500CCD113 /* MLXFFT in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -202,9 +198,7 @@
 			);
 			name = Impulse;
 			packageProductDependencies = (
-				127F22772FE0D91900B3088E /* Hub */,
 				127F22792FE0D91900B3088E /* Tokenizers */,
-				127F227B2FE0D91900B3088E /* Transformers */,
 				12AA06B22FF0000000000001 /* MLXEmbedders */,
 				12AA08012FF0000000000001 /* MLXLMCommon */,
 				12DFAF8830DACFC500CCD113 /* MLX */,
@@ -247,7 +241,7 @@
 			mainGroup = 121342D92F5045FE00B85F30;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				127F22762FE0D91900B3088E /* XCRemoteSwiftPackageReference "swift-transformers" */,
+				12AA09002FF0000000000001 /* XCRemoteSwiftPackageReference "swift-tokenizers" */,
 				12AA08002FF0000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */,
 				12DFAF8730DACFC500CCD113 /* XCRemoteSwiftPackageReference "mlx-swift" */,
 			);
@@ -585,12 +579,12 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		127F22762FE0D91900B3088E /* XCRemoteSwiftPackageReference "swift-transformers" */ = {
+		12AA09002FF0000000000001 /* XCRemoteSwiftPackageReference "swift-tokenizers" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/huggingface/swift-transformers";
+			repositoryURL = "https://github.com/aleroot/swift-tokenizers";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.4.0;
+				kind = exactVersion;
+				version = 1.2.0;
 			};
 		};
 		12AA08002FF0000000000001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */ = {
@@ -612,20 +606,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		127F22772FE0D91900B3088E /* Hub */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 127F22762FE0D91900B3088E /* XCRemoteSwiftPackageReference "swift-transformers" */;
-			productName = Hub;
-		};
 		127F22792FE0D91900B3088E /* Tokenizers */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 127F22762FE0D91900B3088E /* XCRemoteSwiftPackageReference "swift-transformers" */;
+			package = 12AA09002FF0000000000001 /* XCRemoteSwiftPackageReference "swift-tokenizers" */;
 			productName = Tokenizers;
-		};
-		127F227B2FE0D91900B3088E /* Transformers */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 127F22762FE0D91900B3088E /* XCRemoteSwiftPackageReference "swift-transformers" */;
-			productName = Transformers;
 		};
 		12AA06B22FF0000000000001 /* MLXEmbedders */ = {
 			isa = XCSwiftPackageProductDependency;
