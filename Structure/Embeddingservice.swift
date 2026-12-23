@@ -19,6 +19,10 @@ struct SearchResult: Identifiable {
     // Screenplay
     var scene: ScreenScene?          = nil
     var screenRole: ScreenRole?     = nil
+    /// Уверенность 0...1, что это нужное место. nil — модель не откалибрована или поиск по словам.
+    var confidence: Float?           = nil
+    /// Куда перейти в тексте главы.
+    var jump: TextJump?              = nil
 }
 
 enum SearchResultType: String {
@@ -50,6 +54,8 @@ enum SearchResultType: String {
 nonisolated struct ChunkWithParent: Sendable {
     let chunkText: String
     let chunkIndex: Int
+    /// Место в исходном тексте.
+    let range: NSRange
 }
 
 // MARK: - Search Mode
@@ -252,138 +258,6 @@ final class EmbeddingService: ObservableObject {
         return results.sorted { $0.score > $1.score }
     }
 
-    // MARK: - Semantic Chapter Search
-
-    /// Возвращает уверенность для каждой главы. Она известна только в конце: зависит от всей книги.
-    @discardableResult
-    func semanticChapterSearch(
-        query: String,
-        chapters: [Chapter],
-        onProgress: @escaping () -> Void = {},
-        onResult: @escaping (SearchResult) -> Void
-    ) async -> [UUID: Float] {
-        guard isReady else { return [:] }
-        let threshold = calibration.searchThreshold
-        guard let queryEmbedding = await embed(text: query, isQuery: true) else { print("🔎HARRIER query embed FAILED (isReady=\(isReady))"); return [:] }
-        let slot = chapters.first?.project.map { VectorSlot(project: $0.id, kind: .chunk) }
-        var texts: [String] = []
-        var fragments: [FragmentScore] = []
-        var length = 0
-
-        // Порядок важен: по нему считается, где в книге лежит отрывок
-        for chapter in chapters.sorted(by: { $0.orderIndex < $1.orderIndex }) {
-            // Прогресс считаем по всем просмотренным, а не только по найденным
-            defer { if !Task.isCancelled { onProgress() } }
-
-            guard !chapter.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-            let fullText = [chapter.title, chapter.text].filter { !$0.isEmpty }.joined(separator: " ")
-            guard !fullText.isEmpty else { continue }
-
-            // Sentence-aware chunking with overlap
-            let chunks = await chunkText(fullText)
-            guard !chunks.isEmpty else { continue }
-            texts += chunks.map(\.chunkText)
-
-            var bestScore: Float = 0
-            var bestChunkText = ""
-
-            for chunk in chunks {
-                let size = chunk.chunkText.count
-                defer { length += size }
-                guard let chunkEmb = await vector(for: chunk.chunkText, slot: slot) else { continue }
-                let score = cosineSimilarity(queryEmbedding, chunkEmb)
-                fragments.append(FragmentScore(cosine: score, position: Float(length) + Float(size) / 2,
-                                               length: Float(size), owner: chapter.id))
-                if score > bestScore {
-                    bestScore = score
-                    bestChunkText = chunk.chunkText
-                }
-            }
-
-            guard !Task.isCancelled else { return [:] }
-            print("🔎HARRIER bestScore=\(bestScore) (threshold \(threshold))")
-            if bestScore > threshold {
-                // Small-to-Big: matched via chunk, return parent chapter; chunk text is the snippet
-                onResult(SearchResult(
-                    type: .chapter,
-                    title: chapter.title.isEmpty ? "Без названия" : chapter.title,
-                    snippet: String(bestChunkText.prefix(150)),
-                    score: bestScore,
-                    chapter: chapter
-                ))
-            }
-
-            await Task.yield()
-        }
-        if let slot { await finishPass(slot, texts: texts) }
-        return calibration.confidences(fragments, bookLength: length)
-    }
-
-    // MARK: - Semantic Scene Search
-
-    /// Возвращает уверенность для каждой сцены, см. semanticChapterSearch.
-    @discardableResult
-    func semanticSceneSearch(
-        query: String,
-        scenes: [ScreenScene],
-        onProgress: @escaping () -> Void = {},
-        onResult: @escaping (SearchResult) -> Void
-    ) async -> [UUID: Float] {
-        guard isReady else { return [:] }
-        let threshold = calibration.searchThreshold
-        guard let queryEmbedding = await embed(text: query, isQuery: true) else { print("🔎HARRIER query embed FAILED (isReady=\(isReady))"); return [:] }
-        let slot = scenes.first?.project.map { VectorSlot(project: $0.id, kind: .chunk) }
-        var texts: [String] = []
-        var fragments: [FragmentScore] = []
-        var length = 0
-
-        for scene in scenes.sorted(by: { $0.orderIndex < $1.orderIndex }) {
-            // Прогресс считаем по всем просмотренным, а не только по найденным
-            defer { if !Task.isCancelled { onProgress() } }
-
-            let variationTexts = scene.variations.map { $0.text }.filter { !$0.isEmpty }
-            let fullText = ([scene.title] + variationTexts).filter { !$0.isEmpty }.joined(separator: " ")
-            guard !fullText.isEmpty else { continue }
-
-            let chunks = await chunkText(fullText)
-            guard !chunks.isEmpty else { continue }
-            texts += chunks.map(\.chunkText)
-
-            var bestScore: Float = 0
-            var bestChunkText = ""
-
-            for chunk in chunks {
-                let size = chunk.chunkText.count
-                defer { length += size }
-                guard let chunkEmb = await vector(for: chunk.chunkText, slot: slot) else { continue }
-                let score = cosineSimilarity(queryEmbedding, chunkEmb)
-                fragments.append(FragmentScore(cosine: score, position: Float(length) + Float(size) / 2,
-                                               length: Float(size), owner: scene.id))
-                if score > bestScore {
-                    bestScore = score
-                    bestChunkText = chunk.chunkText
-                }
-            }
-
-            guard !Task.isCancelled else { return [:] }
-            print("🔎HARRIER bestScore=\(bestScore) (threshold \(threshold))")
-            if bestScore > threshold {
-                // Small-to-Big: matched via chunk, return parent scene
-                onResult(SearchResult(
-                    type: .scene,
-                    title: scene.title.isEmpty ? "Без названия" : scene.title,
-                    snippet: String(bestChunkText.prefix(150)),
-                    score: bestScore,
-                    scene: scene
-                ))
-            }
-
-            await Task.yield()
-        }
-        if let slot { await finishPass(slot, texts: texts) }
-        return calibration.confidences(fragments, bookLength: length)
-    }
-
     // MARK: - Semantic Search (главы + персонажи)
 
     func semanticSearch(query: String, in project: WritingProject) async -> [SearchResult] {
@@ -530,7 +404,7 @@ final class EmbeddingService: ObservableObject {
     // MARK: - Embedding
 
     /// nil — модель не загружена или поиск уже отменён.
-    private func embed(text: String, isQuery: Bool = false) async -> [Float]? {
+    func embed(text: String, isQuery: Bool = false) async -> [Float]? {
         guard let embedder, !Task.isCancelled else { return nil }
         return await embedder.embed(text, isQuery: isQuery)
     }

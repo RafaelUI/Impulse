@@ -63,7 +63,8 @@ struct BookWorkspace: View {
                 ProjectSearchView(
                     project: project,
                     scope: .book,
-                    onChapterSelect: { chapter in
+                    onChapterSelect: { chapter, place in
+                        textJump = place
                         selectedChapter = chapter
                         selectedModule = .manuscript
                     },
@@ -151,30 +152,37 @@ struct BookWorkspace: View {
                        .help("Назад")
 
                        if selectedModule == .manuscript {
-                           Button {
-                               showLabels.toggle()
-                           } label: {
-                               GlassToolbarIcon("tag", isActive: showLabels, size: 36, glass: false)
-                           }
-                           .buttonStyle(PressButtonStyle())
-                           .help("Цветные метки")
+                           Group {
+                               Button {
+                                   showLabels.toggle()
+                               } label: {
+                                   GlassToolbarIcon("tag", isActive: showLabels, size: 36, glass: false)
+                               }
+                               .buttonStyle(PressButtonStyle())
+                               .help("Цветные метки")
 
-                           Button {
-                               showFilterPopover = true
-                           } label: {
-                               GlassToolbarIcon("line.3.horizontal.decrease", isActive: ChapterListFilter.isActive, size: 36, glass: false)
+                               Button {
+                                   showFilterPopover = true
+                               } label: {
+                                   GlassToolbarIcon("line.3.horizontal.decrease", isActive: ChapterListFilter.isActive, size: 36, glass: false)
+                               }
+                               .buttonStyle(PressButtonStyle())
+                               .help("Фильтр")
+                               .popover(isPresented: $showFilterPopover, arrowEdge: .bottom) {
+                                   ChapterFilterPopover()
+                               }
                            }
-                           .buttonStyle(PressButtonStyle())
-                           .help("Фильтр")
-                           .popover(isPresented: $showFilterPopover, arrowEdge: .bottom) {
-                               ChapterFilterPopover()
-                           }
+                           .transition(.opacity)
                        }
                    }
-                   .animation(.spring(duration: 0.3, bounce: 0.2), value: selectedModule)
+                   .animation(.smooth(duration: 0.3), value: selectedModule)
+                   .toolbarSlots(4)
                }
                .sharedBackgroundVisibility(.hidden)
 
+               // Заголовок окна скрыт (WindowStyler), и без распорки поиск прижимается влево,
+               // когда в центре тулбара ничего нет
+               ToolbarSpacer(.flexible, placement: .automatic)
                ToolbarItem(placement: .automatic) {
                    WorkspaceSearchBar(project: project) { result in
                        if let chapter   = result.chapter   { selectedChapter = chapter;    selectedModule = .manuscript }

@@ -21,6 +21,8 @@ private extension Color {
 struct ConstellationNode: Identifiable, Equatable {
     let id: UUID
     let chapter: String
+    /// Подпись под планетой. nil — название главы.
+    var label: String? = nil
     let score: Float
     let snippet: String
     let type: SearchResultType
@@ -99,7 +101,11 @@ struct ConstellationView: View {
     @State private var queryActive:      Bool   = false
     @State private var queryLitAt:       Double = 0
     @State private var queryLightTask:   Task<Void, Never>? = nil
-    @State private var animScheduleTask: Task<Void, Never>? = nil
+
+    private struct Launch: Equatable {
+        let litAt: Double
+        let isProcessing: Bool
+    }
 
     // Return animation (planets fly back to centre)
     @State private var isReturning:  Bool   = false
@@ -137,10 +143,7 @@ struct ConstellationView: View {
 
                 if let hid = hoveredID,
                    let node = laid.first(where: { $0.id == hid }) {
-                    // laid — снимок на момент появления планет, а уверенность известна только
-                    // в конце поиска. Поэтому её берём из актуального списка.
                     ConstellationTooltip(node: node,
-                                         confidence: nodes.first { $0.id == hid }?.confidence,
                                          isBest: nodes.max { $0.score < $1.score }?.id == hid)
                         .position(tooltipPos(node.position))
                         .allowsHitTesting(false)
@@ -151,7 +154,7 @@ struct ConstellationView: View {
             .onAppear {
                 viewSize = geo.size
                 relayout(geo.size)
-                // Анимация только через maybeScheduleAnimation — не здесь
+                // Вылет планет запускает .task ниже, не здесь
             }
             .onChange(of: geo.size) { _, s in
                 viewSize = s
@@ -161,16 +164,19 @@ struct ConstellationView: View {
                 relayout(viewSize)
                 // startAnimation deferred until queryNode is fully lit
             }
-            .onChange(of: isProcessing) { _, processing in
-                guard !processing else { return }
-                // Когда векторы уже готовы, результаты приходят по нескольку за кадр, и SwiftUI
-                // может пропустить последние обновления — проверяем, что планеты все
-                if laid.count != nodes.count { relayout(viewSize) }
-                maybeScheduleAnimation()
+            // Планеты вылетают, когда запрос зажёгся И поиск закончился — в любом порядке.
+            // Задача перезапускается при изменении любого из условий, поэтому всегда видит
+            // их свежие значения. Новый запрос гасит точку и тем самым отменяет вылет.
+            .task(id: Launch(litAt: queryActive ? queryLitAt : 0, isProcessing: isProcessing)) {
+                guard queryActive, queryLitAt > 0, !isProcessing else { return }
+                // 2 с точка разгорается, ещё 1 с пульсирует
+                let elapsed = Date().timeIntervalSinceReferenceDate - queryLitAt
+                try? await Task.sleep(for: .seconds(max(0, 2.0 - elapsed) + 1.0))
+                guard !Task.isCancelled else { return }
+                startAnimation()
             }
             .onChange(of: query) { _, new in
                 queryLightTask?.cancel()
-                animScheduleTask?.cancel()
                 let trimmed = new.trimmingCharacters(in: .whitespaces)
 
                 // Обратная анимация только если планеты сейчас видны.
@@ -191,7 +197,6 @@ struct ConstellationView: View {
                     await MainActor.run {
                         queryLitAt  = Date().timeIntervalSinceReferenceDate
                         queryActive = true
-                        maybeScheduleAnimation()
                     }
                 }
             }
@@ -251,20 +256,6 @@ struct ConstellationView: View {
             }
             guard !Task.isCancelled else { return }
             isFlying = false
-        }
-    }
-
-    // Fires startAnimation after the node is fully lit (min 2 s) + 1 s for pulsing onset.
-    private func maybeScheduleAnimation() {
-        guard queryActive, queryLitAt > 0, !isProcessing else { return }
-        animScheduleTask?.cancel()
-        let elapsed = Date().timeIntervalSinceReferenceDate - queryLitAt
-        // Wait until 2 s have elapsed since light-up start, then 1 s more before planets fly in
-        let delay = max(0, 2.0 - elapsed) + 1.0
-        animScheduleTask = Task {
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, queryActive else { return }
-            await MainActor.run { startAnimation() }
         }
     }
 
@@ -369,7 +360,7 @@ struct ConstellationView: View {
                     with: .color(.white.opacity(0.18 * Double(fade))), lineWidth: 0.75)
                 if fade > 0.4 {
                     ctx.draw(
-                        Text(n.chapter)
+                        Text(n.label ?? n.chapter)
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(.white.opacity(0.72 * Double(fade))),
                         at: CGPoint(x: pos.x, y: pos.y + r + 11))
@@ -424,7 +415,7 @@ struct ConstellationView: View {
             if rawProg > 0.65 {
                 let lf = Double(min((rawProg - 0.65) / 0.35, 1.0)) * Double(fadeIn)
                 ctx.draw(
-                    Text(n.chapter)
+                    Text(n.label ?? n.chapter)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72 * lf)),
                     at: CGPoint(x: pos.x, y: pos.y + r + 11))
@@ -489,7 +480,8 @@ struct ConstellationView: View {
         switch phase {
         case .active(let loc):
             let w   = viewToWorld(loc)
-            let hit = laid.first { hypot($0.position.x - w.x, $0.position.y - w.y) < nodeR($0.score) + 12 }
+            // Пока планеты не вылетели, подсказывать нечего
+            let hit = !appeared ? nil : laid.first { hypot($0.position.x - w.x, $0.position.y - w.y) < nodeR($0.score) + 12 }
             withAnimation(.easeInOut(duration: 0.1)) { hoveredID = hit?.id }
         case .ended:
             withAnimation(.easeOut(duration: 0.2)) { hoveredID = nil }
@@ -552,7 +544,6 @@ struct ConstellationView: View {
 
 private struct ConstellationTooltip: View {
     let node: ConstellationNode
-    let confidence: Float?
     let isBest: Bool
 
     var body: some View {
@@ -563,7 +554,7 @@ private struct ConstellationTooltip: View {
                     .tracking(0.8)
                     .foregroundStyle(Color(hex: "#c9a84c"))
                 Spacer()
-                if let confidence {
+                if let confidence = node.confidence {
                     // Процент — только когда есть чем похвастаться. Низкое число здесь значит
                     // «подходят и другие главы», а читалось бы как «плохой результат».
                     Group {

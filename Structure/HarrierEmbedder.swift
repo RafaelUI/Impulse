@@ -82,35 +82,40 @@ actor HarrierEmbedder {
         let nlTokenizer = NLTokenizer(unit: .sentence)
         nlTokenizer.string = text
 
-        var sentences: [String] = []
+        var sentences: [(text: String, range: NSRange)] = []
         nlTokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
             let s = Self.cleaned(String(text[range]))
-            if !s.isEmpty { sentences.append(s) }
+            if !s.isEmpty { sentences.append((s, NSRange(range, in: text))) }
             return true
         }
 
         guard !sentences.isEmpty else {
-            return text.isEmpty ? [] : [ChunkWithParent(chunkText: text, chunkIndex: 0)]
+            return text.isEmpty ? [] : [ChunkWithParent(
+                chunkText: text, chunkIndex: 0, range: NSRange(location: 0, length: (text as NSString).length))]
         }
 
         var result: [ChunkWithParent] = []
-        var windowSentences: [String] = []
+        var windowSentences: [(text: String, range: NSRange)] = []
         var windowTokens = 0
+        func flush() {
+            guard let first = windowSentences.first, let last = windowSentences.last else { return }
+            result.append(ChunkWithParent(
+                chunkText: windowSentences.map(\.text).joined(separator: " "),
+                chunkIndex: result.count,
+                range: NSUnionRange(first.range, last.range)
+            ))
+        }
 
         for sentence in sentences {
-            let st = tokenCount(sentence)
+            let st = tokenCount(sentence.text)
 
             if windowTokens + st > maxContentTokens, !windowSentences.isEmpty {
-                // Flush the current window
-                result.append(ChunkWithParent(
-                    chunkText: windowSentences.joined(separator: " "),
-                    chunkIndex: result.count
-                ))
+                flush()
                 // Build overlap: take trailing sentences up to overlapBudget tokens
-                var overlap: [String] = []
+                var overlap: [(text: String, range: NSRange)] = []
                 var overlapTokens = 0
                 for s in windowSentences.reversed() {
-                    let t = tokenCount(s)
+                    let t = tokenCount(s.text)
                     guard overlapTokens + t <= overlapBudget else { break }
                     overlap.insert(s, at: 0)
                     overlapTokens += t
@@ -123,13 +128,7 @@ actor HarrierEmbedder {
             windowTokens += st
         }
 
-        if !windowSentences.isEmpty {
-            result.append(ChunkWithParent(
-                chunkText: windowSentences.joined(separator: " "),
-                chunkIndex: result.count
-            ))
-        }
-
+        flush()
         return result
     }
 

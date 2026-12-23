@@ -10,10 +10,14 @@ struct TextJump: Equatable {
     let range: NSRange
     let text: String
 
+    init(chapterID: UUID, range: NSRange, text: String) {
+        self.chapterID = chapterID
+        self.range = range
+        self.text = text
+    }
+
     init(_ passage: BookPassage) {
-        chapterID = passage.chapterID
-        range = passage.range
-        text = passage.text
+        self.init(chapterID: passage.chapterID, range: passage.range, text: passage.text)
     }
 
     /// Где отрывок сейчас: текст могли успеть поправить, тогда ищем его по началу.

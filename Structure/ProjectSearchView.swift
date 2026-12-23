@@ -42,7 +42,8 @@ struct SearchScope {
 struct ProjectSearchView: View {
     let project: WritingProject
     let scope: SearchScope
-    var onChapterSelect: (Chapter) -> Void = { _ in }
+    /// Второй аргумент — место в тексте, которое нужно показать.
+    var onChapterSelect: (Chapter, TextJump?) -> Void = { _, _ in }
     var onCharacterSelect: (Character) -> Void = { _ in }
     var onSceneSelect: (ScreenScene) -> Void = { _ in }
     var onScreenRoleSelect: (ScreenRole) -> Void = { _ in }
@@ -56,8 +57,6 @@ struct ProjectSearchView: View {
 
     // Semantic search
     @State private var semanticResults: [SearchResult] = []
-    /// Уверенность по id главы или сцены. Пусто, пока поиск не закончен.
-    @State private var confidences: [UUID: Float] = [:]
     @State private var semanticTask: Task<Void, Never>? = nil
     @State private var isSemanticRunning = false
     @State private var semanticProgress: Int = 0
@@ -119,7 +118,7 @@ struct ProjectSearchView: View {
             if isSemanticRunning {
                 ProgressView()
                     .controlSize(.small)
-                    .help("Семантический поиск: \(semanticProgress)/\(semanticTotal) глав")
+                    .help("Семантический поиск: \(semanticProgress)/\(semanticTotal)")
             } else if !query.isEmpty {
                 Button { clearSearch() } label: {
                     Image(systemName: "xmark.circle.fill")
@@ -140,10 +139,15 @@ struct ProjectSearchView: View {
     // MARK: - Constellation Data
 
     private var constellationNodes: [ConstellationNode] {
-        semanticResults.map { r in
-            ConstellationNode(id: r.id, chapter: r.title, score: r.score, snippet: r.snippet, type: r.type,
-                              strength: service.calibration.strength(r.score),
-                              confidence: (r.chapter?.id ?? r.scene?.id).flatMap { confidences[$0] })
+        let repeats = Dictionary(grouping: semanticResults, by: \.title).filter { $0.value.count > 1 }
+        return semanticResults.map { r in
+            ConstellationNode(
+                id: r.id, chapter: r.title,
+                // Несколько мест из одной главы подписываем их первыми словами
+                label: repeats[r.title] == nil ? r.title
+                    : r.snippet.split(separator: " ").prefix(3).joined(separator: " ") + "…",
+                score: r.score, snippet: r.snippet, type: r.type,
+                strength: service.calibration.strength(r.score), confidence: r.confidence)
         }
     }
 
@@ -198,59 +202,32 @@ struct ProjectSearchView: View {
     }
 
     private func runSemanticSearch(query: String) async {
+        let units: [SearchUnit]
         if scope.allowSemanticScenes {
-            let scenes = project.scenes ?? []
-            guard !scenes.isEmpty else { return }
-
-            await MainActor.run {
-                semanticResults = []
-                confidences = [:]
-                isSemanticRunning = true
-                semanticProgress = 0
-                semanticTotal = scenes.count
+            units = (project.scenes ?? []).sorted { $0.orderIndex < $1.orderIndex }.map { scene in
+                SearchUnit(title: scene.title,
+                           text: scene.variations.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n"),
+                           scene: scene)
             }
-
-            let found = await service.semanticSceneSearch(
-                query: query,
-                scenes: scenes,
-                onProgress: { semanticProgress += 1 }
-            ) { result in
-                var updated = semanticResults
-                updated.append(result)
-                updated.sort { $0.score > $1.score }
-                semanticResults = updated
+        } else {
+            units = (project.chapters ?? []).sorted { $0.orderIndex < $1.orderIndex }.map {
+                SearchUnit(title: $0.title, text: $0.text, chapter: $0)
             }
-            guard !Task.isCancelled else { return }
-            confidences = found
-        } else if scope.allowSemanticChapters {
-            let chapters = project.chapters ?? []
-            guard !chapters.isEmpty else { return }
-
-            await MainActor.run {
-                semanticResults = []
-                confidences = [:]
-                isSemanticRunning = true
-                semanticProgress = 0
-                semanticTotal = chapters.count
-            }
-
-            let found = await service.semanticChapterSearch(
-                query: query,
-                chapters: chapters,
-                onProgress: { semanticProgress += 1 }
-            ) { result in
-                var updated = semanticResults
-                updated.append(result)
-                updated.sort { $0.score > $1.score }
-                semanticResults = updated
-            }
-            guard !Task.isCancelled else { return }
-            confidences = found
         }
+        guard !units.isEmpty else { return }
 
-        await MainActor.run {
-            isSemanticRunning = false
+        semanticResults = []
+        isSemanticRunning = true
+        semanticProgress = 0
+        semanticTotal = units.count
+        let found = await service.searchPlaces(query: query, units: units, project: project.id) { done, total in
+            semanticProgress = done
+            semanticTotal = total
         }
+        // Поиск отменяют, только когда начался новый или поле очистили: состояние уже не наше
+        guard !Task.isCancelled else { return }
+        semanticResults = found
+        isSemanticRunning = false
     }
 
     private func clearSearch() {
@@ -260,13 +237,12 @@ struct ProjectSearchView: View {
         query = ""
         keywordResults = []
         semanticResults = []
-        confidences = [:]
         isSemanticRunning = false
         showEmpty = false
     }
 
     private func handleSelect(_ result: SearchResult) {
-        if let chapter    = result.chapter    { onChapterSelect(chapter) }
+        if let chapter    = result.chapter    { onChapterSelect(chapter, result.jump) }
         if let character  = result.character  { onCharacterSelect(character) }
         if let scene      = result.scene      { onSceneSelect(scene) }
         if let screenRole = result.screenRole { onScreenRoleSelect(screenRole) }

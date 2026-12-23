@@ -15,8 +15,6 @@ nonisolated struct FragmentScore: Sendable {
     let position: Float
     /// Длина в знаках.
     let length: Float
-    /// Глава или сцена, где он лежит.
-    let owner: UUID
 }
 
 nonisolated struct ModelCalibration: Decodable, Sendable {
@@ -55,32 +53,29 @@ nonisolated struct ModelCalibration: Decodable, Sendable {
     static let fallback = ModelCalibration(search: nil, similar: 0.70, related: 0.50, character: 0.35)
 
     var searchThreshold: Float { search?.threshold ?? 0.15 }
+    var placeSize: Float { search?.place ?? 2_000 }
 
-    /// Уверенность 0...1 для каждой главы (сцены), что её лучший отрывок — именно то место,
-    /// которое искали.
-    ///
-    /// Сравниваются отрывки всей книги, а не главы: книга может состоять из одной главы на
-    /// 40 тысяч знаков или из 400 глав по 100, и на уверенность это влиять не должно.
+    /// Уверенность 0...1 для каждого фрагмента книги, что это именно то место, которое искали.
+    /// Как книга поделена на главы, значения не имеет: одна глава на 40 тысяч знаков и
+    /// 400 глав по 100 дают примерно одно и то же.
     /// Одного косинуса мало: если на запрос одинаково отвечают пять мест, угадать нужное
     /// трудно, а если одно заметно впереди — почти наверняка это оно.
-    func confidences(_ fragments: [FragmentScore], bookLength: Int) -> [UUID: Float] {
-        guard let search, let best = fragments.max(by: { $0.cosine < $1.cosine }) else { return [:] }
-        let elsewhere = fragments.filter { abs($0.position - best.position) > search.place }
-            .map(\.cosine).max() ?? best.cosine
+    func confidences(_ fragments: [FragmentScore], bookLength: Int) -> [Float]? {
+        guard let search, let best = fragments.indices.max(by: { fragments[$0].cosine < fragments[$1].cosine })
+        else { return nil }
+        let top = fragments[best]
+        let elsewhere = fragments.filter { abs($0.position - top.position) > search.place }
+            .map(\.cosine).max() ?? top.cosine
         let size = log(max(1, Float(bookLength) / search.place))
-
-        var result: [UUID: Float] = [:]
-        for (owner, own) in Dictionary(grouping: fragments, by: \.owner) {
-            guard let top = own.max(by: { $0.cosine < $1.cosine }) else { continue }
-            // У коротких отрывков (глава на 100 знаков) косинус случайнее, отрыв значит меньше
-            let length = log(min(max(top.length, 20), search.full) / search.full)
-            let gap = owner == best.owner
+        return fragments.enumerated().map { i, fragment in
+            // У коротких отрывков косинус случайнее, отрыв значит меньше
+            let length = log(min(max(fragment.length, 20), search.full) / search.full)
+            let gap = i == best
                 ? (search.lead + search.leadSize * size + search.leadLength * length) * (top.cosine - elsewhere)
-                : search.lag * (best.cosine - top.cosine)
-            let sum = search.cosine * top.cosine + gap + search.size * size + search.length * length + search.bias
-            result[owner] = 1 / (1 + exp(-sum))
+                : search.lag * (top.cosine - fragment.cosine)
+            let sum = search.cosine * fragment.cosine + gap + search.size * size + search.length * length + search.bias
+            return 1 / (1 + exp(-sum))
         }
-        return result
     }
 
     /// Близость 0...1 для полоски: 0 — порог поиска, 1 — типичный верный ответ. В отличие от
