@@ -462,14 +462,17 @@ enum ImportService {
     /// чужих отступов. Жирный, курсив и подчёркивание остаются.
     private static func normalized(_ source: NSAttributedString) -> NSAttributedString {
         let result = NSMutableAttributedString()
+        let body = TextScale.bodySize(in: source, current: 12)
         source.enumerateAttributes(in: NSRange(location: 0, length: source.length)) { attrs, range, _ in
             let text = (source.string as NSString).substring(with: range)
                 .replacingOccurrences(of: "\u{FFFC}", with: "")
                 .replacingOccurrences(of: "\u{2028}", with: "\n")
                 .replacingOccurrences(of: "\u{0C}", with: "\n")
             let traits = (attrs[.font] as? NSFont)?.fontDescriptor.symbolicTraits ?? []
+            let level = (attrs[.font] as? NSFont).map { TextScale.level(of: $0, body: body) } ?? .body
             var new: [NSAttributedString.Key: Any] = [
-                .font: MarkdownText.font(bold: traits.contains(.bold), italic: traits.contains(.italic))
+                .font: MarkdownText.font(bold: traits.contains(.bold), italic: traits.contains(.italic),
+                                         size: TextScale.size(level, body: 17))
             ]
             if let underline = attrs[.underlineStyle] as? Int, underline != 0 { new[.underlineStyle] = underline }
             if let level = (attrs[.paragraphStyle] as? NSParagraphStyle)?.headerLevel, level > 0 {
@@ -742,7 +745,7 @@ enum MarkdownText {
                 let level = line[r].filter { $0 == "#" }.count
                 line.removeSubrange(r)
                 bold = true
-                size = level <= 2 ? 22 : 17
+                size = TextScale.size(level <= 2 ? .heading : .subheading, body: 17)
                 if keepHeadings { attrs[headingLevel] = level }
             } else if let r = line.range(of: #"^\s{0,3}>\s?"#, options: .regularExpression) {
                 line.removeSubrange(r)

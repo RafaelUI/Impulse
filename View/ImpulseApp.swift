@@ -102,7 +102,10 @@ struct ImpulseApp: App {
         WindowGroup {
             WelcomeView()
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-                .onAppear { purgeExpiredTrashItems() }
+                .onAppear {
+                    purgeExpiredTrashItems()
+                    OrphanSnapshots.purge(in: sharedModelContainer.mainContext)
+                }
                 .preferredColorScheme(preferredColorScheme)
                 .environment(\.locale, languageManager.currentLocale)
                 .environmentObject(languageManager)

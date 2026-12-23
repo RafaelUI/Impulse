@@ -86,7 +86,7 @@ enum ExportService {
         }
     }
 
-    // MARK: - DOCX (plain text inside .docx container)
+    // MARK: - DOCX (главы или сцены с оформлением)
 
     static func exportAsDOCX(_ project: WritingProject) {
         let panel = NSSavePanel()
@@ -96,17 +96,8 @@ enum ExportService {
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        let text: String
-        switch project.type {
-        case .book, .visualNovel:
-            text = bookChaptersOnlyText(project)
-        case .screenplay:
-            text = screenplayScenesOnlyText(project)
-        }
-
         do {
-            let docx = try buildDocx(text: text)
-            try docx.write(to: url)
+            try docxData(for: project).write(to: url)
         } catch {
             showError(error)
         }
@@ -244,36 +235,33 @@ enum ExportService {
         }
     }
 
-    // MARK: - DOCX-only text helpers (chapters / scenes only)
+    // MARK: - DOCX
 
-    private static func bookChaptersOnlyText(_ project: WritingProject) -> String {
-        let sorted = (project.chapters ?? []).sorted { $0.orderIndex < $1.orderIndex }
-        return sorted.enumerated().map { i, chapter in
-            let header = String(
-                format: NSLocalizedString("book.chapter.header", comment: "Chapter header 'Глава %d: %@'"),
-                i + 1, chapter.title
-            )
-            return "\(header)\n\n\(chapter.text)"
-        }.joined(separator: "\n\n---\n\n")
-    }
-
-    private static func screenplayScenesOnlyText(_ project: WritingProject) -> String {
-        let sorted = (project.scenes ?? []).sorted { $0.orderIndex < $1.orderIndex }
-        return sorted.enumerated().map { i, scene in
-            let vars = scene.variations
-            let sceneTitle = String(
-                format: NSLocalizedString("screenplay.scene.header.title", comment: "Scene header 'Сцена %d: %@'"),
-                i + 1, scene.title
-            )
-            if vars.count == 1 {
-                return "\(sceneTitle)\n\n\(vars[0].text)"
-            } else {
-                let variationBlocks = vars.map { v in
-                    "— \(v.title) —\n\n\(v.text)"
-                }.joined(separator: "\n\n")
-                return "\(sceneTitle)\n\n\(variationBlocks)"
+    static func docxData(for project: WritingProject) -> Data {
+        var document = DocxDocument()
+        switch project.type {
+        case .book, .visualNovel:
+            let sorted = (project.chapters ?? []).sorted { $0.orderIndex < $1.orderIndex }
+            for (i, chapter) in sorted.enumerated() {
+                document.add(String(
+                    format: NSLocalizedString("book.chapter.header", comment: "Chapter header 'Глава %d: %@'"),
+                    i + 1, chapter.title), style: .heading1)
+                document.add(rtf: chapter.textData, plain: chapter.text)
             }
-        }.joined(separator: "\n\n---\n\n")
+        case .screenplay:
+            let sorted = (project.scenes ?? []).sorted { $0.orderIndex < $1.orderIndex }
+            for (i, scene) in sorted.enumerated() {
+                document.add(String(
+                    format: NSLocalizedString("screenplay.scene.header.title", comment: "Scene header 'Сцена %d: %@'"),
+                    i + 1, scene.title), style: .heading1)
+                let variations = scene.variations
+                for variation in variations {
+                    if variations.count > 1 { document.add(variation.title, style: .heading2) }
+                    document.add(rtf: variation.textData, plain: variation.text)
+                }
+            }
+        }
+        return buildZipInMemory(entries: document.entries)
     }
 
     // MARK: - Plain text helpers (for TXT / DOCX)
@@ -603,50 +591,6 @@ enum ExportService {
             }
         }
         return crc ^ 0xFFFFFFFF
-    }
-
-    // MARK: - DOCX builder (minimal Open XML container)
-
-    private static func buildDocx(text: String) throws -> Data {
-        // Build a minimal .docx (Open XML) ZIP directly in memory with exact paths.
-
-        let contentTypes = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-            "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
-            "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
-            "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
-            "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
-            "</Types>"
-
-        let rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>" +
-            "</Relationships>"
-
-        let wordRels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-            "</Relationships>"
-
-        let paragraphs = text.components(separatedBy: "\n").map { line -> String in
-            let escaped = line
-                .replacingOccurrences(of: "&", with: "&amp;")
-                .replacingOccurrences(of: "<", with: "&lt;")
-                .replacingOccurrences(of: ">", with: "&gt;")
-            return "<w:p><w:r><w:t xml:space=\"preserve\">\(escaped)</w:t></w:r></w:p>"
-        }.joined()
-
-        let document = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-            "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" +
-            "<w:body>" + paragraphs + "<w:sectPr/></w:body></w:document>"
-
-        // Build ZIP in memory with exact entry paths
-        let entries: [(path: String, data: Data)] = [
-            ("[Content_Types].xml", Data(contentTypes.utf8)),
-            ("_rels/.rels",         Data(rels.utf8)),
-            ("word/_rels/document.xml.rels", Data(wordRels.utf8)),
-            ("word/document.xml",   Data(document.utf8)),
-        ]
-
-        return buildZipInMemory(entries: entries)
     }
 
     private static func buildZipInMemory(entries: [(path: String, data: Data)]) -> Data {

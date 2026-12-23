@@ -60,6 +60,7 @@ struct RichTextEditor: NSViewRepresentable {
 
         applyFont(to: textView)
         loadContent(into: textView)
+        context.coordinator.appliedFontSize = fontSize
 
         return scrollView
     }
@@ -70,9 +71,10 @@ struct RichTextEditor: NSViewRepresentable {
         guard let textView = scrollView.documentView as? NSTextView else { return }
 
         // Update font when settings change
-        let currentFont = textView.font
-        let targetSize = fontSize
-        if currentFont?.pointSize != CGFloat(targetSize) {
+        // Сравнивать с textView.font нельзя: это шрифт первой буквы, а глава может
+        // начинаться с заголовка
+        if context.coordinator.appliedFontSize != fontSize {
+            context.coordinator.appliedFontSize = fontSize
             applyFont(to: textView)
         }
 
@@ -161,13 +163,15 @@ struct RichTextEditor: NSViewRepresentable {
 
         // Apply to entire storage if not empty
         if let storage = textView.textStorage, storage.length > 0 {
+            let oldBody = TextScale.bodySize(in: storage, current: font.pointSize)
             storage.beginEditing()
             storage.enumerateAttribute(.font,
                                        in: NSRange(location: 0, length: storage.length)) { existingFont, range, _ in
                 guard let existingFont = existingFont as? NSFont else { return }
-                // Preserve traits (bold, italic) but update point size and family
+                // Жирный, курсив и уровень заголовка сохраняются, меняется масштаб
+                let level = TextScale.level(of: existingFont, body: oldBody)
                 let newFont = NSFontManager.shared.convert(existingFont,
-                                                           toSize: font.pointSize)
+                                                           toSize: TextScale.size(level, body: font.pointSize))
                 storage.addAttribute(.font, value: newFont, range: range)
             }
             storage.endEditing()
@@ -230,6 +234,7 @@ struct RichTextEditor: NSViewRepresentable {
         var isEditing = false
         var lastHighlightedQuery: String = ""
         var lastJumpID: UUID? = nil
+        var appliedFontSize: Double = 0
         var onCursorMove: ((Int) -> Void)? = nil
 
         init(_ parent: RichTextEditor) {
@@ -280,15 +285,17 @@ struct RichTextEditor: NSViewRepresentable {
 
 extension NSTextView {
 
-    /// Заголовок — Georgia 22pt Bold
+    /// Заголовок — Georgia Bold, на треть крупнее основного текста
     func applyHeading() {
-        applyParagraphFont(size: 22, bold: true)
+        applyParagraphFont(size: TextScale.size(.heading, body: bodySize), bold: true)
     }
 
-    /// Подзаголовок — Georgia 17pt Bold
+    /// Подзаголовок — Georgia Bold, чуть крупнее основного текста
     func applySubheading() {
-        applyParagraphFont(size: 17, bold: true)
+        applyParagraphFont(size: TextScale.size(.subheading, body: bodySize), bold: true)
     }
+
+    private var bodySize: CGFloat { (self as? ImpulseTextView)?.bodyFont.pointSize ?? 17 }
 
     /// Курсив — переключает italic на выделении (или на слове под курсором)
     func applyItalic() {
