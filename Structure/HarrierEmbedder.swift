@@ -29,6 +29,8 @@ actor HarrierEmbedder {
 
     /// Векторы уже прочитанных фрагментов: повторный запрос считает только сам запрос.
     private let cache = NSCache<NSString, Vector>()
+    /// Они же на диске — для следующих запусков.
+    private let store: VectorStore
     /// Нарезка текста на фрагменты. Ключ — сам текст: правка главы сбрасывает только её.
     private let chunkCache = NSCache<NSString, Chunks>()
 
@@ -48,6 +50,10 @@ actor HarrierEmbedder {
         container = try await EmbedderModelFactory.shared.loadContainer(
             from: directory, using: HarrierTokenizerLoader())
         tokenizer = await container.tokenizer
+        store = VectorStore(
+            folder: URL.cachesDirectory.appending(path: "HarrierVectors"),
+            fingerprint: VectorStore.fingerprint(ofModelAt: directory),
+            dimension: 640)
         cache.countLimit = 20_000   // ~50 МБ векторов
         chunkCache.countLimit = 1_000
     }
@@ -151,12 +157,21 @@ actor HarrierEmbedder {
 
     /// L2-нормированный вектор: косинус двух векторов равен их скалярному произведению.
     /// nil — модель не вернула скрытые состояния.
-    func embed(_ text: String, isQuery: Bool = false) async -> [Float]? {
+    /// - Parameter slot: место вектора на диске. nil — диск не нужен (запрос, черновик абзаца).
+    func embed(_ text: String, isQuery: Bool = false, slot: VectorSlot? = nil) async -> [Float]? {
         // Чистим только текст пользователя: в префиксе запроса перенос строки нужен.
         let user = Self.cleaned(text)
         let prepared = isQuery ? Self.queryPrefix + user : user
         let key = prepared as NSString
-        if let hit = cache.object(forKey: key) { return hit.values }
+        if let hit = cache.object(forKey: key) {
+            // Мог быть посчитан раньше без сохранения
+            if let slot { store.save(hit.values, for: prepared, in: slot) }
+            return hit.values
+        }
+        if let slot, let saved = store.vector(for: prepared, in: slot) {
+            cache.setObject(Vector(saved), forKey: key)
+            return saved
+        }
 
         let ids = tokenIDs(prepared).map(Int32.init)
         let values: [Float]? = await container.perform { context in
@@ -170,7 +185,27 @@ actor HarrierEmbedder {
         guard let values else { return nil }
 
         cache.setObject(Vector(values), forKey: key)
+        if let slot { store.save(values, for: prepared, in: slot) }
         return values
+    }
+
+    // MARK: - Уборка на диске
+
+    /// Книга прочитана целиком: всё, чего нет среди texts, устарело.
+    func finishPass(_ slot: VectorSlot, texts: [String]) {
+        store.touch(slot.project)
+        store.sweep(slot, live: texts.map(Self.cleaned))
+    }
+
+    /// Удаляет векторы книг, которых больше нет.
+    func keepOnly(_ projects: Set<UUID>) { store.keepOnly(projects) }
+
+    func diskUsage() -> Int { store.sizeOnDisk() }
+
+    func clearCache() {
+        store.clear()
+        cache.removeAllObjects()
+        chunkCache.removeAllObjects()
     }
 }
 

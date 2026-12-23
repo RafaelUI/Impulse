@@ -670,6 +670,9 @@ struct ChapterListView: View {
 
 struct ChapterEditorView: View {
     @Bindable var chapter: Chapter
+    /// Место, которое нужно показать после открытия главы.
+    @Binding var jump: TextJump?
+    var onOpenPassage: (BookPassage) -> Void = { _ in }
     @Environment(\.modelContext) private var modelContext
     @State private var showPanel = false
     @State private var selectedPanelTab: PanelTab = .characters
@@ -679,10 +682,12 @@ struct ChapterEditorView: View {
     @State private var lastSnapshotDate: Date = .distantPast
     /// Дебаунс-задача автосохранения (чтобы не писать в SwiftData/CloudKit на каждый символ)
     @State private var saveTask: Task<Void, Never>? = nil
+    @State private var cursor = 0
 
     enum PanelTab: String, CaseIterable {
         case characters = "Персонажи"
         case locations  = "Локации"
+        case related    = "Связанное"
         case tags       = "Теги"
         case brief      = "Краткое"
 
@@ -690,6 +695,7 @@ struct ChapterEditorView: View {
             switch self {
             case .characters: return "person.2"
             case .locations:  return "mappin.and.ellipse"
+            case .related:    return "square.on.square"
             case .tags:       return "tag"
             case .brief:      return "doc.plaintext"
             }
@@ -714,7 +720,10 @@ struct ChapterEditorView: View {
                         plainText: Bindable(chapter).text,
                         fontSize: fontSize,
                         horizontalPadding: editorPadding,
-                        topPadding: 16
+                        topPadding: 16,
+                        jump: jump?.chapterID == chapter.id ? jump : nil,
+                        onJumped: { jump = nil },
+                        onCursorMove: { cursor = $0 }
                     )
                     // Идентичность редактора привязана к главе: при переключении
                     // создаётся свежий NSTextView, контент глав больше не "протекает".
@@ -727,7 +736,8 @@ struct ChapterEditorView: View {
                     Rectangle()
                         .fill(Color("Border"))
                         .frame(width: 0.5)
-                    ChapterSidePanel(chapter: chapter, selectedTab: $selectedPanelTab)
+                    ChapterSidePanel(chapter: chapter, selectedTab: $selectedPanelTab,
+                                     cursor: cursor, onOpenPassage: onOpenPassage)
                         .frame(width: 280)
                         .transition(.move(edge: .trailing))
                 }
@@ -773,6 +783,7 @@ struct ChapterEditorView: View {
                 saveSnapshotIfNeeded(text: newText)
             }
         }
+        .onChange(of: chapter.id) { cursor = 0 }
         .onAppear {
             // Загружаем дату последнего снапшота при открытии главы
             let id = chapter.id
@@ -929,6 +940,8 @@ struct FullscreenChapterEditor: View {
 struct ChapterSidePanel: View {
     @Bindable var chapter: Chapter
     @Binding var selectedTab: ChapterEditorView.PanelTab
+    var cursor = 0
+    var onOpenPassage: (BookPassage) -> Void = { _ in }
 
     var project: WritingProject? { chapter.project }
 
@@ -939,6 +952,7 @@ struct ChapterSidePanel: View {
                 ForEach(ChapterEditorView.PanelTab.allCases, id: \.self) { tab in
                     Image(systemName: tab.icon).tag(tab)
                         .font(.system(size: 32))
+                        .help(LocalizedStringKey(tab.rawValue))
                 }
             }
             .pickerStyle(.segmented)
@@ -956,6 +970,8 @@ struct ChapterSidePanel: View {
                             PanelCharactersView(chapter: chapter, project: project)
                     case .locations:
                         PanelLocationsView(chapter: chapter, project: project)
+                    case .related:
+                        PanelRelatedView(chapter: chapter, cursor: cursor, onOpen: onOpenPassage)
                     case .tags:
                         PanelTagsView(chapter: chapter)
                     case .brief:
@@ -1243,7 +1259,7 @@ struct LocationPickerPopover: View {
 
 // MARK: - Panel: Теги
 
-private let allChapterTagKeys: [String] = [
+let allChapterTagKeys: [String] = [
     "tag.intrigue", "tag.conflict", "tag.character_reveal", "tag.backstory", "tag.mystery",
     "tag.tension", "tag.plot_twist", "tag.discovery", "tag.journey", "tag.encounter",
     "tag.parting", "tag.danger", "tag.battle", "tag.investigation", "tag.romance",

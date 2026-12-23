@@ -56,6 +56,12 @@ struct SettingsView: View {
 
                 Divider().padding(.horizontal, 28).padding(.top, 20)
 
+                // ── Кэш поиска ────────────────────────────────────────
+                CacheSectionView()
+                    .padding(.top, 20)
+
+                Divider().padding(.horizontal, 28).padding(.top, 20)
+
                 // ── Корзина — всегда внизу ────────────────────────────
                 TrashSectionView()
                     .padding(.top, 8)
@@ -275,9 +281,84 @@ private struct SettingsStepperRow: View {
     }
 }
 
+// MARK: - Cache Section
+
+struct CacheSectionView: View {
+    @ObservedObject private var service = EmbeddingService.shared
+    @Environment(\.locale) private var locale
+    @State private var size: Int? = nil
+    @State private var isClearing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(title: { Text("Кэш поиска") }, icon: { Image(systemName: "internaldrive") })
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color("SecondaryText"))
+                .padding(.horizontal, 28)
+
+            Text("Помогает быстро искать по смыслу и находить похожие места. Тексты книг при очистке не удаляются: кэш создастся заново, когда понадобится.")
+                .font(.caption)
+                .foregroundStyle(Color("SecondaryText").opacity(0.6))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 28)
+
+            HStack {
+                Text("Занимает на диске")
+                    .font(.body)
+                    .foregroundStyle(Color("PrimaryText"))
+                Spacer()
+                Group {
+                    if let size {
+                        if size == 0 {
+                            Text("Пусто")
+                        } else {
+                            Text(verbatim: Int64(size).formatted(.byteCount(style: .file).locale(locale)))
+                                .monospacedDigit()
+                        }
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .foregroundStyle(Color("SecondaryText"))
+
+                Button("Очистить кэш") {
+                    isClearing = true
+                    Task {
+                        await service.clearCache()
+                        size = await service.cacheSize()
+                        isClearing = false
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color("AccentColor"))
+                .opacity(isDisabled ? 0.4 : 1)
+                .disabled(isDisabled)
+                .padding(.leading, 12)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .background(Color("Editor"), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 28)
+        }
+        .task(id: service.isReady) { size = await service.cacheSize() }
+    }
+
+    private var isDisabled: Bool { isClearing || (size ?? 0) == 0 }
+}
+
 // MARK: - Audit Section
 
 private extension ChapterSnapshot {
+    /// Удаляет снимки всех глав книги. Снимок связан с главой только через её id, поэтому
+    /// вместе с книгой он сам не удаляется. Вызывать до удаления книги.
+    static func deleteAll(of project: WritingProject, in context: ModelContext) {
+        let chapterIDs = (project.chapters ?? []).map(\.id)
+        let snapshots = FetchDescriptor<ChapterSnapshot>(
+            predicate: #Predicate { chapterIDs.contains($0.chapterID) }
+        )
+        for snapshot in (try? context.fetch(snapshots)) ?? [] { context.delete(snapshot) }
+    }
+
     /// Последние `count` снимков, новые — первыми.
     static func latest(_ count: Int) -> FetchDescriptor<ChapterSnapshot> {
         var descriptor = FetchDescriptor<ChapterSnapshot>(
@@ -594,6 +675,7 @@ struct ProjectsSectionView: View {
         )) {
             Button("Удалить", role: .destructive) {
                 if let p = projectToDelete {
+                    ChapterSnapshot.deleteAll(of: p, in: modelContext)
                     modelContext.delete(p)
                     try? modelContext.save()
                     projectToDelete = nil

@@ -56,6 +56,8 @@ struct ProjectSearchView: View {
 
     // Semantic search
     @State private var semanticResults: [SearchResult] = []
+    /// Уверенность по id главы или сцены. Пусто, пока поиск не закончен.
+    @State private var confidences: [UUID: Float] = [:]
     @State private var semanticTask: Task<Void, Never>? = nil
     @State private var isSemanticRunning = false
     @State private var semanticProgress: Int = 0
@@ -139,8 +141,9 @@ struct ProjectSearchView: View {
 
     private var constellationNodes: [ConstellationNode] {
         semanticResults.map { r in
-            ConstellationNode(id: r.id, chapter: r.title, score: r.score,
-                              snippet: r.snippet, type: r.type)
+            ConstellationNode(id: r.id, chapter: r.title, score: r.score, snippet: r.snippet, type: r.type,
+                              strength: service.calibration.strength(r.score),
+                              confidence: (r.chapter?.id ?? r.scene?.id).flatMap { confidences[$0] })
         }
     }
 
@@ -201,12 +204,13 @@ struct ProjectSearchView: View {
 
             await MainActor.run {
                 semanticResults = []
+                confidences = [:]
                 isSemanticRunning = true
                 semanticProgress = 0
                 semanticTotal = scenes.count
             }
 
-            await service.semanticSceneSearch(
+            let found = await service.semanticSceneSearch(
                 query: query,
                 scenes: scenes,
                 onProgress: { semanticProgress += 1 }
@@ -216,18 +220,21 @@ struct ProjectSearchView: View {
                 updated.sort { $0.score > $1.score }
                 semanticResults = updated
             }
+            guard !Task.isCancelled else { return }
+            confidences = found
         } else if scope.allowSemanticChapters {
             let chapters = project.chapters ?? []
             guard !chapters.isEmpty else { return }
 
             await MainActor.run {
                 semanticResults = []
+                confidences = [:]
                 isSemanticRunning = true
                 semanticProgress = 0
                 semanticTotal = chapters.count
             }
 
-            await service.semanticChapterSearch(
+            let found = await service.semanticChapterSearch(
                 query: query,
                 chapters: chapters,
                 onProgress: { semanticProgress += 1 }
@@ -237,6 +244,8 @@ struct ProjectSearchView: View {
                 updated.sort { $0.score > $1.score }
                 semanticResults = updated
             }
+            guard !Task.isCancelled else { return }
+            confidences = found
         }
 
         await MainActor.run {
@@ -251,6 +260,7 @@ struct ProjectSearchView: View {
         query = ""
         keywordResults = []
         semanticResults = []
+        confidences = [:]
         isSemanticRunning = false
         showEmpty = false
     }

@@ -11,6 +11,7 @@ struct BookWorkspace: View {
     @State private var selectedLocation: WorldLocation? = nil
     @State private var locationTabs: [UUID: WorldLocationTab] = [:]
     @State private var selectedTrack: TimelineTrack? = nil
+    @State private var textJump: TextJump? = nil
 
     @AppStorage("showChapterLabels") private var showLabels: Bool = false
     @State private var showFilterPopover = false
@@ -22,6 +23,7 @@ struct BookWorkspace: View {
         case characters    = "Персонажи"
         case worldBuilding = "Мироустройство"
         case timeline      = "Таймлайн"
+        case similar       = "Похожие места"
         case search        = "Поиск"
 
         var id: String { rawValue }
@@ -31,6 +33,7 @@ struct BookWorkspace: View {
             case .characters:    return "person.2"
             case .worldBuilding: return "globe.europe.africa"
             case .timeline:      return "calendar.day.timeline.left"
+            case .similar:       return "square.on.square"
             case .search:        return "magnifyingglass"
             }
         }
@@ -52,6 +55,9 @@ struct BookWorkspace: View {
             Group {
             if selectedModule == .timeline {
                 TimelineWorkspaceView(project: project, selectedTrack: $selectedTrack)
+                    .navigationTitle("")
+            } else if selectedModule == .similar {
+                SimilarPlacesView(project: project, onOpen: open)
                     .navigationTitle("")
             } else if selectedModule == .search {
                 ProjectSearchView(
@@ -227,7 +233,7 @@ struct BookWorkspace: View {
             }
         case .manuscript:
             if let chapter = selectedChapter {
-                ChapterEditorView(chapter: chapter)
+                ChapterEditorView(chapter: chapter, jump: $textJump, onOpenPassage: open)
             } else if (project.chapters ?? []).isEmpty {
                 Theme.Palette.background
             } else {
@@ -265,6 +271,14 @@ struct BookWorkspace: View {
                     .foregroundStyle(Color("SecondaryText"))
             }
         }
+    }
+
+    /// Открывает главу на нужном отрывке.
+    private func open(_ passage: BookPassage) {
+        guard let chapter = (project.chapters ?? []).first(where: { $0.id == passage.chapterID }) else { return }
+        textJump = TextJump(passage)
+        selectedChapter = chapter
+        selectedModule = .manuscript
     }
 
     private func handleBack() {

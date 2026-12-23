@@ -7,22 +7,22 @@ import UniformTypeIdentifiers
 @MainActor
 enum ExportService {
 
+    // Расширение должна добавлять сама панель через allowedContentTypes. Песочница разрешает
+    // запись ровно по тому пути, который вернула панель: если дописать расширение после неё,
+    // путь станет другим и macOS откажет в доступе.
+    private static let docxType = UTType(filenameExtension: "docx") ?? .data
+    private static let fountainType = UTType(filenameExtension: "fountain") ?? .plainText
+
     // MARK: - ZIP
 
     static func exportAsImpulse(_ project: WritingProject) {
         let panel = NSSavePanel()
         panel.title = NSLocalizedString("export.zip.title", comment: "Save panel title for ZIP export")
         panel.nameFieldStringValue = sanitize(project.title)
-        panel.allowedContentTypes = []
-        panel.allowsOtherFileTypes = true
+        panel.allowedContentTypes = [.zip]
         panel.isExtensionHidden = false
 
-        guard panel.runModal() == .OK, var url = panel.url else { return }
-
-        // Ensure .zip extension
-        if url.pathExtension.lowercased() != "zip" {
-            url = url.deletingPathExtension().appendingPathExtension("zip")
-        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
 
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
@@ -92,14 +92,9 @@ enum ExportService {
         let panel = NSSavePanel()
         panel.title = NSLocalizedString("export.docx.title", comment: "Save panel title for DOCX export")
         panel.nameFieldStringValue = sanitize(project.title)
-        panel.allowedContentTypes = []
-        panel.allowsOtherFileTypes = true
+        panel.allowedContentTypes = [docxType]
 
-        guard panel.runModal() == .OK, var url = panel.url else { return }
-
-        if url.pathExtension.lowercased() != "docx" {
-            url = url.deletingPathExtension().appendingPathExtension("docx")
-        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
 
         let text: String
         switch project.type {
@@ -123,14 +118,9 @@ enum ExportService {
         let panel = NSSavePanel()
         panel.title = NSLocalizedString("export.fountain.title", comment: "Save panel title for Fountain export")
         panel.nameFieldStringValue = sanitize(project.title)
-        panel.allowedContentTypes = []
-        panel.allowsOtherFileTypes = true
+        panel.allowedContentTypes = [fountainType]
 
-        guard panel.runModal() == .OK, var url = panel.url else { return }
-
-        if url.pathExtension.lowercased() != "fountain" {
-            url = url.deletingPathExtension().appendingPathExtension("fountain")
-        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
 
         let text = screenplayFountainText(project)
 

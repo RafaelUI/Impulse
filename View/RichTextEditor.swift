@@ -19,6 +19,11 @@ struct RichTextEditor: NSViewRepresentable {
     var topPadding: Double
     /// Поисковый запрос из тулбара — подсвечивает совпадения в тексте
     var searchQuery: String = ""
+    /// Показать это место текста; выполняется один раз, затем вызывается onJumped.
+    var jump: TextJump? = nil
+    var onJumped: () -> Void = {}
+    /// Позиция курсора. nil — никому не нужна.
+    var onCursorMove: ((Int) -> Void)? = nil
 
     // MARK: makeNSView
 
@@ -90,6 +95,26 @@ struct RichTextEditor: NSViewRepresentable {
             context.coordinator.lastHighlightedQuery = searchQuery
             applyHighlight(to: textView, query: searchQuery)
         }
+
+        context.coordinator.onCursorMove = onCursorMove
+        if let jump, context.coordinator.lastJumpID != jump.id {
+            context.coordinator.lastJumpID = jump.id
+            let onJumped = onJumped
+            // Следующий проход: у только что созданного редактора ещё нет окна и размера
+            DispatchQueue.main.async { [weak textView] in
+                if let textView { Self.show(jump, in: textView) }
+                onJumped()
+            }
+        }
+    }
+
+    private static func show(_ jump: TextJump, in textView: NSTextView) {
+        guard let range = jump.currentRange(in: textView.string) else { return }
+        textView.window?.makeFirstResponder(textView)
+        // Курсор в начало, а не выделение: иначе первая же буква стёрла бы отрывок
+        textView.setSelectedRange(NSRange(location: range.location, length: 0))
+        textView.scrollRangeToVisible(range)
+        textView.showFindIndicator(for: range)
     }
 
     // MARK: makeCoordinator
@@ -204,6 +229,8 @@ struct RichTextEditor: NSViewRepresentable {
         var parent: RichTextEditor
         var isEditing = false
         var lastHighlightedQuery: String = ""
+        var lastJumpID: UUID? = nil
+        var onCursorMove: ((Int) -> Void)? = nil
 
         init(_ parent: RichTextEditor) {
             self.parent = parent
@@ -218,6 +245,13 @@ struct RichTextEditor: NSViewRepresentable {
             storage.removeAttribute(.backgroundColor, range: fullRange)
             storage.endEditing()
             lastHighlightedQuery = ""
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let onCursorMove, let textView = notification.object as? NSTextView else { return }
+            let location = textView.selectedRange().location
+            // Выделение меняется и во время обновления вью, а менять State в этот момент нельзя
+            DispatchQueue.main.async { onCursorMove(location) }
         }
 
         func textDidChange(_ notification: Notification) {

@@ -12,6 +12,7 @@ struct WelcomeView: View {
 
     @StateObject private var signInManager = AppleSignInManager.shared
     @State private var isShowingCreateSheet = false
+    @State private var isShowingImportSheet = false
     @State private var selectedProject: WritingProject? = nil
     @State private var isShowingSettings = false
     @State private var showSignOutAlert = false
@@ -39,6 +40,9 @@ struct WelcomeView: View {
                             createButton
                                 .padding(.top, Theme.Spacing.l)
 
+                            importButton
+                                .padding(.top, Theme.Spacing.xs)
+
                             if !projects.isEmpty {
                                 projectsGrid
                                     .padding(.top, Theme.Spacing.xxl + Theme.Spacing.s)
@@ -62,6 +66,13 @@ struct WelcomeView: View {
         }
         .sheet(isPresented: $isShowingCreateSheet) {
             CreateProjectSheet()
+        }
+        // Книгу могли удалить в настройках или на другом Mac — убираем и её векторы
+        .task(id: Set(projects.map(\.id))) {
+            await EmbeddingService.shared.projectsChanged(Set(projects.map(\.id)))
+        }
+        .sheet(isPresented: $isShowingImportSheet) {
+            ImportSheet { selectedProject = $0 }
         }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView()
@@ -97,6 +108,22 @@ struct WelcomeView: View {
         }
         .buttonStyle(GlassCapsuleButtonStyle(glass: .impulseBackground))
         .keyboardShortcut("n", modifiers: .command)
+    }
+
+    /// Второстепенное действие — без стекла, чтобы не спорить с «Создать проект».
+    private var importButton: some View {
+        Button {
+            isShowingImportSheet = true
+        } label: {
+            Text("Импортировать книгу")
+                .font(.body)
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .padding(.horizontal, Theme.Spacing.m)
+                .frame(height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressButtonStyle())
+        .keyboardShortcut("i", modifiers: [.command, .shift])
     }
 
     // MARK: Проекты

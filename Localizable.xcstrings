@@ -6296,6 +6296,34 @@
         }
       }
     },
+    "В тексте есть ошибка формата. Попросите нейросеть прислать исправленный JSON целиком." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Text enthält einen Formatfehler. Bitten Sie die KI um das vollständige, korrigierte JSON."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text has a format error. Ask the AI to send the complete corrected JSON."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le texte contient une erreur de format. Demandez à l’IA d’envoyer le JSON corrigé en entier."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В тексте есть ошибка формата. Попросите нейросеть прислать исправленный JSON целиком."
+          }
+        }
+      }
+    },
     "Валюта" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7048,6 +7076,34 @@
         }
       }
     },
+    "возможно" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "möglich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "possible"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "possible"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "возможно"
+          }
+        }
+      }
+    },
     "Возраст" : {
       "localizations" : {
         "de" : {
@@ -7247,6 +7303,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Восходящий"
+          }
+        }
+      }
+    },
+    "Впишите в него идею: нейросеть создаст главы, персонажей, мир и таймлайны" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fügen Sie Ihre Idee ein: Die KI erstellt Kapitel, Figuren, Welt und Zeitleisten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add your idea: the AI will create chapters, characters, a world and timelines"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez votre idée : l’IA créera les chapitres, les personnages, le monde et les chronologies"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Впишите в него идею: нейросеть создаст главы, персонажей, мир и таймлайны"
           }
         }
       }
@@ -7534,6 +7618,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вставить"
+          }
+        }
+      }
+    },
+    "Вставить из буфера обмена" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Zwischenablage einfügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste from clipboard"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coller depuis le presse-papiers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставить из буфера обмена"
           }
         }
       }
@@ -7903,6 +8015,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Выбрать файл..."
+          }
+        }
+      }
+    },
+    "Выбрать файлы" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien auswählen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose files"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir des fichiers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать файлы"
           }
         }
       }
@@ -10735,6 +10875,34 @@
         }
       }
     },
+    "Задание скопировано" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufgabe kopiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt copied"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consigne copiée"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задание скопировано"
+          }
+        }
+      }
+    },
     "Задать цель" : {
       "localizations" : {
         "de" : {
@@ -11021,6 +11189,34 @@
         }
       }
     },
+    "Занимает на диске" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belegter Speicher"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used on disk"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espace utilisé"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Занимает на диске"
+          }
+        }
+      }
+    },
     "Зарегистрироваться" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11104,6 +11300,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Здание"
+          }
+        }
+      }
+    },
+    "Здесь нет текста книги." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier ist kein Buchtext."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no book text here."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il n’y a pas de texte de livre ici."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь нет текста книги."
           }
         }
       }
@@ -11396,8 +11620,35 @@
         }
       }
     },
+    "Импорт книги" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buch importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Book"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer un livre"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импорт книги"
+          }
+        }
+      }
+    },
     "Импортировать" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11421,6 +11672,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Импортировать"
+          }
+        }
+      }
+    },
+    "Импортировать книгу" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buch importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import a book"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer un livre"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Импортировать книгу"
           }
         }
       }
@@ -11944,6 +12223,62 @@
         }
       }
     },
+    "Ищу связанные места..." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwandte Stellen werden gesucht..."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for related passages..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche de passages liés..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ищу связанные места..."
+          }
+        }
+      }
+    },
+    "К этому абзацу ничего близкого не нашлось." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu diesem Absatz wurde nichts Ähnliches gefunden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing close to this paragraph was found."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien de proche de ce paragraphe n’a été trouvé."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "К этому абзацу ничего близкого не нашлось."
+          }
+        }
+      }
+    },
     "Какую функцию выполняет в истории..." : {
       "localizations" : {
         "de" : {
@@ -12142,6 +12477,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Книга"
+          }
+        }
+      }
+    },
+    "Книга импортирована" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buch importiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Book imported"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Livre importé"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Книга импортирована"
+          }
+        }
+      }
+    },
+    "Книга от нейросети (JSON) или рукопись: DOCX, RTF, TXT, Markdown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Buch von einer KI (JSON) oder ein Manuskript: DOCX, RTF, TXT, Markdown"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A book from an AI (JSON) or a manuscript: DOCX, RTF, TXT, Markdown"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un livre créé par une IA (JSON) ou un manuscrit : DOCX, RTF, TXT, Markdown"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Книга от нейросети (JSON) или рукопись: DOCX, RTF, TXT, Markdown"
           }
         }
       }
@@ -12834,6 +13225,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Курсив"
+          }
+        }
+      }
+    },
+    "Кэш поиска" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suchcache"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Cache"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache de recherche"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кэш поиска"
           }
         }
       }
@@ -14930,7 +15349,6 @@
       }
     },
     "Начало" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15243,6 +15661,90 @@
         }
       }
     },
+    "Не удалось прочитать файл «%@»." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei „%@“ konnte nicht gelesen werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read the file “%@”."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire le fichier « %@ »."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось прочитать файл «%@»."
+          }
+        }
+      }
+    },
+    "Не удалось прочитать файл." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei konnte nicht gelesen werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read the file."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire le fichier."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось прочитать файл."
+          }
+        }
+      }
+    },
+    "Не удалось сохранить книгу." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Buch konnte nicht gespeichert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save the book."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’enregistrer le livre."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить книгу."
+          }
+        }
+      }
+    },
     "Не указан" : {
       "localizations" : {
         "de" : {
@@ -15354,6 +15856,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нет глав"
+          }
+        }
+      }
+    },
+    "НЕТ ГОТОВОЙ КНИГИ?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NOCH KEIN BUCH?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NO BOOK YET?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PAS ENCORE DE LIVRE ?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "НЕТ ГОТОВОЙ КНИГИ?"
           }
         }
       }
@@ -17077,6 +17607,34 @@
         }
       }
     },
+    "Ответ нейросети обрывается на полуслове. Попросите её продолжить или прислать книгу по частям." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Antwort der KI bricht ab. Bitten Sie sie, fortzufahren oder das Buch in Teilen zu senden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI’s reply is cut off. Ask it to continue or to send the book in parts."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La réponse de l’IA est tronquée. Demandez-lui de continuer ou d’envoyer le livre en plusieurs parties."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответ нейросети обрывается на полуслове. Попросите её продолжить или прислать книгу по частям."
+          }
+        }
+      }
+    },
     "Отвлечения" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -17102,6 +17660,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отвлечения"
+          }
+        }
+      }
+    },
+    "отдалённо" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "entfernt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "distant"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lointain"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "отдалённо"
           }
         }
       }
@@ -17303,6 +17889,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отправить"
+          }
+        }
+      }
+    },
+    "Отрывки, близкие по смыслу: повтор сцены, мотив или параллель. Нажмите, чтобы открыть место в тексте." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhaltlich nahe Passagen: eine wiederholte Szene, ein Motiv oder eine Parallele. Klicken Sie, um die Stelle im Text zu öffnen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passages close in meaning: a repeated scene, a motif or a parallel. Click one to open it in the text."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passages proches par le sens : scène répétée, motif ou parallèle. Cliquez pour ouvrir le passage dans le texte."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отрывки, близкие по смыслу: повтор сцены, мотив или параллель. Нажмите, чтобы открыть место в тексте."
           }
         }
       }
@@ -17530,6 +18144,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Очистить корзину?"
+          }
+        }
+      }
+    },
+    "Очистить кэш" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache leeren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear cache"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vider le cache"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить кэш"
           }
         }
       }
@@ -19663,6 +20305,34 @@
         }
       }
     },
+    "Помогает быстро искать по смыслу и находить похожие места. Тексты книг при очистке не удаляются: кэш создастся заново, когда понадобится." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beschleunigt die Suche nach Bedeutung und ähnlichen Stellen. Beim Leeren werden keine Bücher gelöscht: Der Cache wird bei Bedarf neu erstellt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speeds up search by meaning and finding similar passages. Clearing it does not delete your books: the cache is rebuilt when needed."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accélère la recherche par le sens et la détection de passages similaires. Vider le cache ne supprime pas vos livres : il est recréé au besoin."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Помогает быстро искать по смыслу и находить похожие места. Тексты книг при очистке не удаляются: кэш создастся заново, когда понадобится."
+          }
+        }
+      }
+    },
     "Попробуйте другой режим или переформулируйте запрос" : {
       "comment" : "A description of the search hint view.",
       "isCommentAutoGenerated" : true,
@@ -19893,6 +20563,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Построение мира"
+          }
+        }
+      }
+    },
+    "Похожие места" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ähnliche Stellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Similar Passages"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passages similaires"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Похожие места"
+          }
+        }
+      }
+    },
+    "Похожие отрывки" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ähnliche Passagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Similar passages"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passages similaires"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Похожие отрывки"
+          }
+        }
+      }
+    },
+    "Похожих мест не нашлось" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine ähnlichen Stellen gefunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No similar passages found"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun passage similaire"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Похожих мест не нашлось"
           }
         }
       }
@@ -20687,7 +21442,6 @@
       }
     },
     "Пусто" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21933,6 +22687,35 @@
         }
       }
     },
+    "Связанное" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwandtes"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Related"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En lien"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связанное"
+          }
+        }
+      }
+    },
     "Связи" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -22481,6 +23264,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скачать как TXT"
+          }
+        }
+      }
+    },
+    "Скопировать задание для нейросети" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufgabe für die KI kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy the prompt for an AI"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier la consigne pour l’IA"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать задание для нейросети"
+          }
+        }
+      }
+    },
+    "Скопируйте ответ нейросети целиком" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopieren Sie die gesamte Antwort der KI"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy the AI’s entire reply"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiez la réponse complète de l’IA"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопируйте ответ нейросети целиком"
           }
         }
       }
@@ -24264,6 +25103,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сцены"
+          }
+        }
+      }
+    },
+    "Сцены книги не повторяют друг друга" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Szenen des Buches wiederholen sich nicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The scenes in this book do not repeat each other"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les scènes du livre ne se répètent pas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сцены книги не повторяют друг друга"
           }
         }
       }
@@ -26682,6 +27549,34 @@
         }
       }
     },
+    "Читаю книгу..." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buch wird gelesen..."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the book..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture du livre..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Читаю книгу..."
+          }
+        }
+      }
+    },
     "Что-то пошло не так" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -27259,6 +28154,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Эпизоды"
+          }
+        }
+      }
+    },
+    "Эти имена упоминаются в книге, но их нет среди персонажей и локаций. Связи с ними пропущены:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Namen kommen im Buch vor, fehlen aber unter den Figuren und Orten. Verknüpfungen wurden übersprungen:"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book mentions these names, but they are not among its characters or locations. Links to them were skipped:"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces noms sont mentionnés dans le livre, mais ne figurent pas parmi les personnages ou les lieux. Les liens ont été ignorés :"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эти имена упоминаются в книге, но их нет среди персонажей и локаций. Связи с ними пропущены:"
           }
         }
       }

@@ -24,6 +24,10 @@ struct ConstellationNode: Identifiable, Equatable {
     let score: Float
     let snippet: String
     let type: SearchResultType
+    /// Длина полоски 0...1. nil — взять score.
+    var strength: Float? = nil
+    /// Уверенность 0...1, что это нужное место. score — косинус, он только для рисунка.
+    var confidence: Float? = nil
     var position: CGPoint = .zero
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
@@ -133,7 +137,11 @@ struct ConstellationView: View {
 
                 if let hid = hoveredID,
                    let node = laid.first(where: { $0.id == hid }) {
-                    ConstellationTooltip(node: node)
+                    // laid — снимок на момент появления планет, а уверенность известна только
+                    // в конце поиска. Поэтому её берём из актуального списка.
+                    ConstellationTooltip(node: node,
+                                         confidence: nodes.first { $0.id == hid }?.confidence,
+                                         isBest: nodes.max { $0.score < $1.score }?.id == hid)
                         .position(tooltipPos(node.position))
                         .allowsHitTesting(false)
                         .animation(.spring(duration: 0.16), value: hoveredID)
@@ -154,7 +162,11 @@ struct ConstellationView: View {
                 // startAnimation deferred until queryNode is fully lit
             }
             .onChange(of: isProcessing) { _, processing in
-                if !processing { maybeScheduleAnimation() }
+                guard !processing else { return }
+                // Когда векторы уже готовы, результаты приходят по нескольку за кадр, и SwiftUI
+                // может пропустить последние обновления — проверяем, что планеты все
+                if laid.count != nodes.count { relayout(viewSize) }
+                maybeScheduleAnimation()
             }
             .onChange(of: query) { _, new in
                 queryLightTask?.cancel()
@@ -540,6 +552,8 @@ struct ConstellationView: View {
 
 private struct ConstellationTooltip: View {
     let node: ConstellationNode
+    let confidence: Float?
+    let isBest: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -549,9 +563,20 @@ private struct ConstellationTooltip: View {
                     .tracking(0.8)
                     .foregroundStyle(Color(hex: "#c9a84c"))
                 Spacer()
-                Text("\(Int(node.score * 100))%")
+                if let confidence {
+                    // Процент — только когда есть чем похвастаться. Низкое число здесь значит
+                    // «подходят и другие главы», а читалось бы как «плохой результат».
+                    Group {
+                        if confidence >= 0.5 {
+                            Text(Double(min(confidence, 0.99)), format: .percent.precision(.fractionLength(0)))
+                        } else {
+                            // Лучший результат не бывает «отдалённым»: ничего ближе в книге нет
+                            Text(isBest || confidence >= 0.15 ? "возможно" : "отдалённо")
+                        }
+                    }
                     .font(.system(size: 9, design: .monospaced))
                     .foregroundStyle(Color(hex: "#7a6530"))
+                }
             }
             if !node.snippet.isEmpty {
                 Text(node.snippet)
@@ -565,7 +590,7 @@ private struct ConstellationTooltip: View {
                     startPoint: .leading, endPoint: .trailing
                 ))
                 .frame(height: 1.5)
-                .scaleEffect(x: CGFloat(node.score), anchor: .leading)
+                .scaleEffect(x: CGFloat(node.strength ?? node.score), anchor: .leading)
         }
         .padding(14)
         .frame(width: 260)
