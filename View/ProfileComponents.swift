@@ -263,6 +263,8 @@ struct LinkOption: Identifiable {
 struct LinkPicker: View {
     let title: LocalizedStringKey
     let options: [LinkOption]
+    /// Если задан — первой строкой предлагаем создать новую запись.
+    var onCreateNew: (() -> Void)? = nil
     let onSelect: (UUID) -> Void
 
     var body: some View {
@@ -278,6 +280,15 @@ struct LinkPicker: View {
 
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    if let onCreateNew {
+                        Button(action: onCreateNew) {
+                            Label("Создать новую", systemImage: "plus")
+                                .font(.body)
+                                .foregroundStyle(Theme.Palette.accent)
+                                .listRowSelection(false)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     ForEach(options) { option in
                         Button { onSelect(option.id) } label: {
                             HStack(spacing: Theme.Spacing.s) {
@@ -303,7 +314,7 @@ struct LinkPicker: View {
                 }
                 .padding(.vertical, Theme.Spacing.xs)
             }
-            .frame(height: min(CGFloat(options.count) * 46 + 16, 300))
+            .frame(height: min(CGFloat(options.count) * 46 + (onCreateNew == nil ? 16 : 46), 300))
         }
         .frame(width: 280)
         .background(Theme.Palette.background)
@@ -423,6 +434,36 @@ struct LinkedTracksView: View {
                 }
             }
         }
+    }
+}
+
+/// Метка «+ …»: создаёт первую запись в пустом разделе.
+struct AddChip: View {
+    let title: LocalizedStringKey
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.small + 2, style: .continuous)
+
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "plus")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.Palette.accent)
+                Text(title)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .lineLimit(1)
+            }
+            .font(.callout)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .overlay(shape.strokeBorder(isHovered ? Theme.Palette.accent.opacity(0.4) : Theme.Palette.border, lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }
 

@@ -217,21 +217,10 @@ struct WorldTreeRow: View {
 
     var body: some View {
         Button(action: onSelect) {
-            // Подпись показываем, только если она помещается целиком
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Theme.Spacing.xs) {
-                    name
-                    Spacer(minLength: 0)
-                    if !entry.detail.isEmpty {
-                        Text(verbatim: entry.detail)
-                            .font(.caption)
-                            .foregroundStyle(Theme.Palette.textSecondary)
-                    }
-                }
-
-                name.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .lineLimit(1)
+            (entry.name.isEmpty ? Text("Без названия") : Text(verbatim: entry.name))
+                .font(.body)
+                .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textPrimary)
+                .lineLimit(1)
             .padding(.leading, Self.chevronWidth + Theme.Spacing.xs + CGFloat(depth) * Self.step)
             .listRowSelection(isSelected)
         }
@@ -251,13 +240,8 @@ struct WorldTreeRow: View {
                 .padding(.leading, Theme.Spacing.m - Theme.Spacing.xxs + CGFloat(depth) * Self.step)
             }
         }
-        .help(Text(verbatim: entry.detail))
-    }
-
-    private var name: some View {
-        (entry.name.isEmpty ? Text("Без названия") : Text(verbatim: entry.name))
-            .font(.body)
-            .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textPrimary)
+        // Длинное название в списке обрезается — в подсказке оно целиком
+        .help(Text(verbatim: entry.detail.isEmpty ? entry.name : "\(entry.name) · \(entry.detail)"))
     }
 }
 

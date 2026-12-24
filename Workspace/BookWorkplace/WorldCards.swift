@@ -53,6 +53,20 @@ struct WorldOverviewCard: View {
                 set: { world.mapImageData = $0.map { ImageFile.downscaled($0, maxSide: 3000) } })
     }
 
+    private var filled: [WorldSection] { WorldSection.allCases.filter { !$0.entries(in: world).isEmpty } }
+    private var empty: [WorldSection]  { WorldSection.allCases.filter { $0.entries(in: world).isEmpty } }
+
+    private func isAdding(_ section: WorldSection) -> Binding<Bool> {
+        Binding(get: { adding == section }, set: { adding = $0 ? section : nil })
+    }
+
+    private func form(_ section: WorldSection) -> some View {
+        NewItemForm(title: section.itemTitle, placeholder: "Название", onCancel: { adding = nil }) { name in
+            adding = nil
+            onOpen(section.create(name, in: world, context: modelContext))
+        }
+    }
+
     var body: some View {
         ProfilePage {
             Text("Обзор мира")
@@ -66,23 +80,26 @@ struct WorldOverviewCard: View {
 
             Rectangle().fill(Theme.Palette.border).frame(height: 1)
 
-            ForEach(WorldSection.allCases) { section in
-                let entries = section.entries(in: world)
+            ForEach(filled) { section in
                 ProfileLinksSection(title: section.title, addHelp: section.itemTitle, canAdd: true,
-                                    isPicking: Binding(get: { adding == section },
-                                                       set: { adding = $0 ? section : nil }),
-                                    emptyText: entries.isEmpty ? "Ничего не добавлено" : nil) {
+                                    isPicking: isAdding(section), emptyText: nil) {
                     FlowLayout {
-                        ForEach(entries) { entry in
+                        ForEach(section.entries(in: world)) { entry in
                             LinkChip(title: entry.name, hint: entry.detail,
                                      onOpen: { onOpen(entry.page) }, onRemove: nil)
                         }
                     }
                 } picker: {
-                    NewItemForm(title: section.itemTitle, placeholder: "Название",
-                                onCancel: { adding = nil }) { name in
-                        adding = nil
-                        onOpen(section.create(name, in: world, context: modelContext))
+                    form(section)
+                }
+            }
+
+            // Пустые разделы не показываем: вместо каждого — кнопка создания первой записи
+            if !empty.isEmpty {
+                FlowLayout {
+                    ForEach(empty) { section in
+                        AddChip(title: section.itemTitle) { adding = section }
+                            .popover(isPresented: isAdding(section), arrowEdge: .bottom) { form(section) }
                     }
                 }
             }
@@ -404,7 +421,9 @@ struct OrganizationLinksSection: View {
     let id: UUID
     let onOpen: (WorldPage) -> Void
 
-    @State private var isPicking = false
+    @Environment(\.modelContext) fileprivate var modelContext
+    @State fileprivate var isPicking = false
+    @State private var isCreating = false
 
     var body: some View {
         let all = (world?.structures ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -412,7 +431,7 @@ struct OrganizationLinksSection: View {
         let available = all.filter { !$0[keyPath: ids].contains(id) }
 
         ProfileLinksSection(title: "Организации", addHelp: "Выберите организацию",
-                            canAdd: !available.isEmpty, isPicking: $isPicking,
+                            canAdd: world != nil, isPicking: $isPicking,
                             emptyText: linked.isEmpty ? "Организаций не добавлено" : nil) {
             FlowLayout {
                 ForEach(linked, id: \.id) { item in
@@ -422,11 +441,34 @@ struct OrganizationLinksSection: View {
                 }
             }
         } picker: {
-            LinkPicker(title: "Выберите организацию", options: available.map(WorldEntry.init).map(LinkOption.init)) { picked in
-                all.first { $0.id == picked }?[keyPath: ids].append(id)
-                isPicking = false
+            // Выбирать не из чего — сразу форма новой организации
+            if isCreating || available.isEmpty {
+                NewItemForm(title: "Организация", placeholder: "Название",
+                            onCancel: { isPicking = false }, onCreate: create)
+            } else {
+                LinkPicker(title: "Выберите организацию",
+                           options: available.map(WorldEntry.init).map(LinkOption.init),
+                           onCreateNew: { isCreating = true }) { picked in
+                    all.first { $0.id == picked }?[keyPath: ids].append(id)
+                    isPicking = false
+                }
             }
         }
+        .onChange(of: isPicking) { _, isOpen in
+            if isOpen { isCreating = false }
+        }
+    }
+}
+
+private extension OrganizationLinksSection {
+    /// Создаёт организацию и сразу связывает; открытая карточка не меняется.
+    func create(_ name: String) {
+        isPicking = false
+        guard let world,
+              case .organization(let item) = WorldSection.organizations.create(name, in: world, context: modelContext)
+        else { return }
+        item[keyPath: ids].append(id)
+        try? modelContext.save()
     }
 }
 

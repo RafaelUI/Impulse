@@ -117,7 +117,7 @@ private struct ListPanelContour: Shape {
 extension View {
     /// `backdrop` — фон соседней колонки, он виден за скруглёнными углами.
     /// `leadingDivider` — линия между сайдбаром и списком; при скрытом сайдбаре не нужна.
-    func listPanel(width: CGFloat = 220, backdrop: Color, leadingDivider: Bool) -> some View {
+    func listPanel(width: CGFloat = 240, backdrop: Color, leadingDivider: Bool) -> some View {
         let radius = Theme.Radius.large
         return self
             .frame(width: width)
