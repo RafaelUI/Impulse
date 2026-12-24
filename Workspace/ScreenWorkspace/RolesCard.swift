@@ -12,71 +12,72 @@ struct RoleListView: View {
     @State private var isAddingRole = false
     @State private var newRoleName = ""
 
+    /// Связь в SwiftData не хранит порядок, без сортировки список мог перемешаться.
+    private var sorted: [ScreenRole] {
+        (project.screenRoles ?? []).sorted { $0.createdAt < $1.createdAt }
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                ForEach(project.screenRoles ?? [], id: \.persistentModelID) { role in
-                    let isSelected = selectedRole?.persistentModelID == role.persistentModelID
-                    Button { selectedRole = role } label: {
-                        RoleRowView(role: role, isSelected: isSelected)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7)
-                                    .fill(isSelected ? Color("AccentColor").opacity(0.12) : Color.clear)
-                            )
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                    }
-                    .buttonStyle(.plain)
+        VStack(spacing: 0) {
+            ListHeader(title: "Роли") {
+                ListHeaderButton(icon: "plus", foreground: Theme.Palette.accent, help: "Новая роль") {
+                    isAddingRole = true
+                }
+                .popover(isPresented: $isAddingRole, arrowEdge: .bottom) {
+                    newRoleForm
                 }
             }
-        }
-        .background(Color("PrimaryAccent"))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { isAddingRole = true } label: {
-                    GlassToolbarIcon("plus")
-                }
-                .buttonStyle(PressButtonStyle())
-                .help("Новая роль")
-                .popover(isPresented: $isAddingRole) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("Новая роль")
-                            .font(.headline)
-                            .foregroundStyle(Color("PrimaryText"))
-                        TextField("Имя персонажа", text: $newRoleName)
-                            .textFieldStyle(.plain)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .frame(width: 220)
-                            .glassEffect(in: .rect(cornerRadius: 8))
-                            .onSubmit {
-                                if !newRoleName.trimmingCharacters(in: .whitespaces).isEmpty {
-                                    addRole(); isAddingRole = false
-                                }
-                            }
-                        HStack {
-                            Button("Отмена") { newRoleName = ""; isAddingRole = false }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(Color("SecondaryText"))
-                            Spacer()
-                            Button("Создать") { addRole(); isAddingRole = false }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(newRoleName.trimmingCharacters(in: .whitespaces).isEmpty)
+
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(sorted, id: \.persistentModelID) { role in
+                        let isSelected = selectedRole?.persistentModelID == role.persistentModelID
+                        Button { selectedRole = role } label: {
+                            PersonRow(name: role.name, role: role.role,
+                                      photoData: role.photoData, isSelected: isSelected)
+                                .listRowSelection(isSelected)
                         }
+                        .buttonStyle(.plain)
                     }
-                    .padding(18)
+                }
+                .padding(.bottom, Theme.Spacing.xs)
+            }
+            .overlay {
+                if (project.screenRoles ?? []).isEmpty {
+                    EmptyStateView(icon: "person.2.slash", title: "Ролей пока нет", hint: "Нажмите «+» чтобы добавить первую")
                 }
             }
-            .sharedBackgroundVisibility(.hidden)
         }
-        .overlay {
-            if (project.screenRoles ?? []).isEmpty {
-                EmptyStateView(icon: "person.2.slash", title: "Ролей пока нет", hint: "Нажмите «+» чтобы добавить первую")
+        .background(Theme.Palette.background)
+    }
+
+    private var newRoleForm: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Новая роль")
+                .font(.headline)
+                .foregroundStyle(Color("PrimaryText"))
+            TextField("Имя персонажа", text: $newRoleName)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .frame(width: 220)
+                .glassEffect(in: .rect(cornerRadius: 8))
+                .onSubmit {
+                    if !newRoleName.trimmingCharacters(in: .whitespaces).isEmpty {
+                        addRole(); isAddingRole = false
+                    }
+                }
+            HStack {
+                Button("Отмена") { newRoleName = ""; isAddingRole = false }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color("SecondaryText"))
+                Spacer()
+                Button("Создать") { addRole(); isAddingRole = false }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newRoleName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
+        .padding(18)
     }
 
     private func addRole() {
@@ -91,156 +92,36 @@ struct RoleListView: View {
     }
 }
 
-// MARK: - Role Row
-
-struct RoleRowView: View {
-    var role: ScreenRole
-    var isSelected: Bool = false
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(Color("AccentColor").opacity(0.15))
-                    .frame(width: 36, height: 36)
-
-                if let data = role.photoData, let img = PlatformImage(data: data) {
-                    Image(platformImage: img)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 36, height: 36)
-                        .clipShape(Circle())
-                } else {
-                    Text(role.name.prefix(1))
-                        .font(.system(.body, design: .rounded, weight: .semibold))
-                        .foregroundStyle(Color("AccentColor"))
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(role.name)
-                    .font(.body)
-                    .foregroundStyle(isSelected ? Color("AccentColor") : Color("PrimaryText"))
-                if !role.role.isEmpty {
-                    Text(role.role)
-                        .font(.caption)
-                        .foregroundStyle(Color("SecondaryText"))
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Role Card
 
 struct RoleCardView: View {
     @Bindable var role: ScreenRole
     var onSceneTap: (ScreenScene) -> Void = { _ in }
+    /// Вызывается до удаления, чтобы карточка не осталась открытой на удалённой роли.
+    var onDelete: () -> Void = { }
     @Environment(\.modelContext) private var modelContext
 
     @State private var showDeleteAlert = false
     @State private var photoItem: PhotosPickerItem? = nil
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+        ProfilePage {
+            header
 
-                // ── Шапка ──────────────────────────────────────────
-                ZStack(alignment: .bottomLeading) {
-                    LinearGradient(
-                        colors: [Color("AccentColor").opacity(0.25), Color("PrimaryAccent")],
-                        startPoint: .topTrailing,
-                        endPoint: .bottomLeading
-                    )
-                    .frame(height: 190)
+            ProfileTextSection(title: "Роль в сюжете", text: $role.plotRole,
+                               placeholder: "Какую функцию выполняет в истории...")
+            ProfileTextSection(title: "Внешность", text: $role.appearance,
+                               placeholder: "Опишите внешность персонажа...")
+            ProfileTextSection(title: "Биография", text: $role.biography,
+                               placeholder: "История жизни, ключевые события...")
+            ProfileTextSection(title: "Способности", text: $role.abilities,
+                               placeholder: "Навыки, таланты...")
 
-                    HStack(alignment: .bottom, spacing: 16) {
-                        PhotosPicker(selection: $photoItem, matching: .images) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 14)
-                                    .fill(Color("AccentColor").opacity(0.2))
-                                    .frame(width: 140, height: 140)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 14)
-                                            .stroke(Color("AccentColor").opacity(0.35), lineWidth: 1.5)
-                                    )
+            Rectangle().fill(Theme.Palette.border).frame(height: 1)
 
-                                if let data = role.photoData, let img = PlatformImage(data: data) {
-                                    Image(platformImage: img)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 140, height: 140)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                                } else {
-                                    VStack(spacing: 6) {
-                                        Image(systemName: "person.fill")
-                                            .font(.system(size: 30))
-                                            .foregroundStyle(Color("AccentColor").opacity(0.7))
-                                        Text("Добавить фото")
-                                            .font(.caption2)
-                                            .foregroundStyle(Color("AccentColor").opacity(0.5))
-                                    }
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            TextField("Имя персонажа", text: $role.name)
-                                .font(.system(.title2, design: .serif, weight: .semibold))
-                                .textFieldStyle(.plain)
-
-                            TextField("Роль (главный герой, злодей...)", text: $role.role)
-                                .font(.subheadline)
-                                .textFieldStyle(.plain)
-                                .foregroundStyle(Color("SecondaryText"))
-                        }
-                    }
-                    .padding(.horizontal, 40)
-                    .padding(.bottom, 34)
-                }
-
-                // ── Секции ─────────────────────────────────────────
-                VStack(alignment: .leading, spacing: 24) {
-
-                    CardSection(icon: "eye", title: "Внешность") {
-                        GrowingTextEditor(text: $role.appearance,
-                                          placeholder: "Опишите внешность персонажа...")
-                    }
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    CardSection(icon: "book.closed", title: "Биография") {
-                        GrowingTextEditor(text: $role.biography,
-                                          placeholder: "История жизни, ключевые события...")
-                    }
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    CardSection(icon: "bolt", title: "Способности") {
-                        GrowingTextEditor(text: $role.abilities,
-                                          placeholder: "Навыки, таланты...")
-                    }
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    CardSection(icon: "theatermasks", title: "Роль в сюжете") {
-                        GrowingTextEditor(text: $role.plotRole,
-                                          placeholder: "Какую функцию выполняет в истории...")
-                    }
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    SceneAppearancesSection(role: role, onSceneTap: onSceneTap)
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    RoleTimelineEventsSection(role: role)
-                }
-                .padding(24)
-            }
+            SceneAppearancesSection(role: role, onSceneTap: onSceneTap)
+            RoleTimelineEventsSection(role: role)
         }
-        .background(Color("PrimaryAccent"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -272,7 +153,8 @@ struct RoleCardView: View {
                 } label: {
                     GlassToolbarIcon("ellipsis")
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(PressButtonStyle())
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help("Ещё")
@@ -294,7 +176,26 @@ struct RoleCardView: View {
         }
     }
 
+    private var header: some View {
+        HStack(spacing: Theme.Spacing.l - Theme.Spacing.xxs) {
+            ProfilePhoto(photoData: role.photoData, name: role.name, selection: $photoItem)
+
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("Имя персонажа", text: $role.name)
+                    .font(.custom("Georgia", size: 28))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+
+                TextField("Роль (главный герой, злодей...)", text: $role.role)
+                    .font(.body)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+            }
+            .textFieldStyle(.plain)
+        }
+        .padding(.bottom, Theme.Spacing.xxs)
+    }
+
     private func deleteRole() {
+        onDelete()
         let trash = TrashItem(
             type: .character,
             projectTitle: role.project?.title ?? "",
@@ -326,106 +227,37 @@ struct SceneAppearancesSection: View {
     var onSceneTap: (ScreenScene) -> Void = { _ in }
     @State private var showScenePicker = false
 
-    var project: WritingProject? { role.project }
-
-    var availableScenes: [ScreenScene] {
-        let linked = Set((role.appearsInScenes ?? []).map { $0.id })
-        return (project?.scenes ?? [])
-            .filter { !linked.contains($0.id) }
-            .sorted { $0.orderIndex < $1.orderIndex }
+    /// Все сцены сценария по порядку — отсюда же берутся номера.
+    private var ordered: [ScreenScene] {
+        (role.project?.scenes ?? []).sorted { $0.orderIndex < $1.orderIndex }
     }
 
     var body: some View {
-        CardSection(icon: "film", title: "Появления в сценах") {
-            VStack(alignment: .leading, spacing: 8) {
+        let ids = Set((role.appearsInScenes ?? []).map(\.id))
+        let scenes = ordered
+        let linked = scenes.enumerated().filter { ids.contains($0.element.id) }
+        let available = scenes.filter { !ids.contains($0.id) }
 
-                if (role.appearsInScenes ?? []).isEmpty {
-                    Text("Ни одной сцены не добавлено")
-                        .font(.subheadline)
-                        .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                        .padding(.vertical, 4)
-                } else {
-                    ForEach(
-                        (role.appearsInScenes ?? []).sorted { $0.orderIndex < $1.orderIndex },
-                        id: \.id
-                    ) { scene in
-                        SceneLinkRow(
-                            scene: scene,
-                            onTap: { onSceneTap(scene) },
-                            onRemove: {
-                                role.appearsInScenes?.removeAll { $0.id == scene.id }
-                                scene.roles?.removeAll { $0.id == role.id }
-                            }
-                        )
+        ProfileLinksSection(title: "Сцены", addHelp: "Добавить сцену",
+                            canAdd: !available.isEmpty, isPicking: $showScenePicker,
+                            emptyText: linked.isEmpty ? "Ни одной сцены не добавлено" : nil) {
+            FlowLayout {
+                ForEach(linked, id: \.element.id) { index, scene in
+                    LinkChip(number: index + 1, title: scene.title, onOpen: { onSceneTap(scene) }) {
+                        role.appearsInScenes?.removeAll { $0.id == scene.id }
+                        scene.roles?.removeAll { $0.id == role.id }
                     }
                 }
-
-                Button {
-                    showScenePicker = true
-                } label: {
-                    Label(title: { Text("Добавить сцену") }, icon: { Image(systemName: "plus.circle") })
-                        .font(.subheadline)
-                        .foregroundStyle(Color("AccentColor"))
+            }
+        } picker: {
+            ScenePickerPopover(scenes: available) { scene in
+                role.appearsInScenes = (role.appearsInScenes ?? []) + [scene]
+                if !(scene.roles ?? []).contains(where: { $0.id == role.id }) {
+                    scene.roles = (scene.roles ?? []) + [role]
                 }
-                .buttonStyle(.plain)
-                .disabled(availableScenes.isEmpty)
-                .popover(isPresented: $showScenePicker, arrowEdge: .bottom) {
-                    ScenePickerPopover(
-                        scenes: availableScenes,
-                        onSelect: { scene in
-                            role.appearsInScenes = (role.appearsInScenes ?? []) + [scene]
-                            if !(scene.roles ?? []).contains(where: { $0.id == role.id }) {
-                                scene.roles = (scene.roles ?? []) + [role]
-                            }
-                            showScenePicker = false
-                        }
-                    )
-                }
+                showScenePicker = false
             }
         }
-    }
-}
-
-struct SceneLinkRow: View {
-    var scene: ScreenScene
-    var onTap: () -> Void = { }
-    var onRemove: () -> Void
-
-    var body: some View {
-        Button { onTap() } label: {
-            HStack(spacing: 10) {
-                Image(systemName: scene.status.icon)
-                    .foregroundStyle(Color("AccentColor").opacity(0.7))
-                    .frame(width: 16)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(scene.title.isEmpty ? "Без названия" : scene.title)
-                        .font(.subheadline)
-                        .foregroundStyle(Color("PrimaryText"))
-                    HStack(spacing: 4) {
-                        Image(systemName: scene.status.icon)
-                            .font(.caption2)
-                        Text(LocalizedStringKey(scene.status.rawValue))
-                            .font(.caption)
-                    }
-                    .foregroundStyle(scene.status.color)
-                }
-
-                Spacer()
-
-                Button {
-                    onRemove()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Color("SecondaryText"))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 10)
-            .background(Color("AccentColor").opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -496,18 +328,6 @@ struct RoleTimelineEventsSection: View {
 
     @State private var showEventPicker = false
 
-    /// Узлы, уже привязанные к этой роли.
-    private var linkedEvents: [RoleTimelineEvent] {
-        guard let project = role.project else { return [] }
-        var result: [RoleTimelineEvent] = []
-        for track in (project.timelineTracks ?? []) {
-            for node in track.nodes where node.roleIDs.contains(role.id) {
-                result.append(RoleTimelineEvent(track: track, node: node))
-            }
-        }
-        return result.sorted { $0.node.x < $1.node.x }
-    }
-
     /// Все узлы проекта, ещё не привязанные к этой роли (доступны для добавления).
     private var availableEvents: [RoleTimelineEvent] {
         guard let project = role.project else { return [] }
@@ -521,65 +341,19 @@ struct RoleTimelineEventsSection: View {
     }
 
     var body: some View {
-        CardSection(icon: "calendar.day.timeline.left", title: "События таймлайна") {
-            VStack(alignment: .leading, spacing: 8) {
-                let events = linkedEvents
+        let tracks = LinkedTrack.list(in: role.project) { $0.roleIDs.contains(role.id) }
+        let available = availableEvents
 
-                if events.isEmpty {
-                    Text("Роль не упоминается в таймлайне")
-                        .font(.subheadline)
-                        .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                        .padding(.vertical, 4)
-                } else {
-                    ForEach(events, id: \.node.id) { item in
-                        HStack(spacing: 10) {
-                            Image(systemName: item.node.eventType == .range
-                                  ? "arrow.left.and.right"
-                                  : "smallcircle.filled.circle")
-                                .font(.system(size: 13))
-                                .foregroundStyle(Color("AccentColor").opacity(0.7))
-                                .frame(width: 18)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.node.title.isEmpty ? "Без названия" : item.node.title)
-                                    .font(.subheadline)
-                                    .foregroundStyle(Color("PrimaryText"))
-                                Text(item.track.title.isEmpty ? "Без трека" : item.track.title)
-                                    .font(.caption)
-                                    .foregroundStyle(Color("SecondaryText"))
-                            }
-                            Spacer()
-                            Button {
-                                removeRole(from: item)
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(Color("SecondaryText"))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color("AccentColor").opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-                    }
-                }
-
-                Button {
-                    showEventPicker = true
-                } label: {
-                    Label(title: { Text("Добавить событие") }, icon: { Image(systemName: "plus.circle") })
-                        .font(.subheadline)
-                        .foregroundStyle(Color("AccentColor"))
-                }
-                .buttonStyle(.plain)
-                .disabled(availableEvents.isEmpty)
-                .popover(isPresented: $showEventPicker, arrowEdge: .bottom) {
-                    TimelineEventPickerPopover(
-                        events: availableEvents,
-                        onSelect: { item in
-                            addRole(to: item)
-                            showEventPicker = false
-                        }
-                    )
-                }
+        ProfileLinksSection(title: "События", addHelp: "Добавить событие",
+                            canAdd: !available.isEmpty, isPicking: $showEventPicker,
+                            emptyText: tracks.isEmpty ? "Событий не добавлено" : nil) {
+            LinkedTracksView(tracks: tracks) { track, node in
+                removeRole(from: RoleTimelineEvent(track: track, node: node))
+            }
+        } picker: {
+            TimelineEventPickerPopover(events: available) { item in
+                addRole(to: item)
+                showEventPicker = false
             }
         }
     }
@@ -668,6 +442,9 @@ private func roleSnapshot(_ role: ScreenRole) -> String {
     var lines: [String] = []
     lines.append("Имя: \(role.name)")
     if !role.role.isEmpty { lines.append("Роль: \(role.role)") }
+    if !role.appearance.isEmpty { lines.append("\n— Внешность —\n\(role.appearance)") }
     if !role.biography.isEmpty { lines.append("\n— Биография —\n\(role.biography)") }
+    if !role.abilities.isEmpty { lines.append("\n— Способности —\n\(role.abilities)") }
+    if !role.plotRole.isEmpty { lines.append("\n— Роль в сюжете —\n\(role.plotRole)") }
     return lines.joined(separator: "\n")
 }

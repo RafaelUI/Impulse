@@ -213,7 +213,8 @@ struct ScreenplayWorkspace: View {
                     onSceneTap: { scene in
                         selectedScene = scene
                         selectedModule = .screenplay
-                    }
+                    },
+                    onDelete: { selectedRole = nil }
                 )
                 .id(role.persistentModelID)
             } else {

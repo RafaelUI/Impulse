@@ -20,6 +20,50 @@ struct ProfilePage<Content: View>: View {
     }
 }
 
+// MARK: Строка списка персонажей и ролей
+
+struct PersonRow: View {
+    let name: String
+    let role: String
+    let photoData: Data?
+    var isSelected: Bool = false
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.s - 2) {
+            Group {
+                if let data = photoData, let image = PlatformImage(data: data) {
+                    Image(platformImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    // Золотой — только у открытого персонажа
+                    ZStack {
+                        isSelected ? Theme.Palette.accent.opacity(0.2) : Theme.Palette.textPrimary.opacity(0.08)
+                        Text(name.prefix(1).uppercased())
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textSecondary)
+                    }
+                }
+            }
+            .frame(width: 32, height: 32)
+            .clipShape(Circle())
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.body)
+                    .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textPrimary)
+                if !role.isEmpty {
+                    Text(role)
+                        .font(.caption)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+            }
+            .lineLimit(1)
+        }
+        .help(Text(verbatim: role))
+    }
+}
+
 // MARK: Фото
 
 /// Фото или первая буква имени. Нажатие открывает выбор фото.
@@ -192,6 +236,49 @@ struct LinkChip: View {
         .background(Theme.Palette.surface, in: shape)
         .overlay(shape.strokeBorder(isHovered ? Theme.Palette.accent.opacity(0.4) : Theme.Palette.border, lineWidth: 1))
         .contentShape(shape)
+    }
+}
+
+// MARK: События по линиям таймлайна
+
+struct LinkedTrack: Identifiable {
+    let track: TimelineTrack
+    let nodes: [TimelineNode]
+    var id: UUID { track.id }
+
+    /// Линии по порядку, внутри линии — события по времени. Линии без событий пропускаются.
+    static func list(in project: WritingProject?, where isLinked: (TimelineNode) -> Bool) -> [LinkedTrack] {
+        (project?.timelineTracks ?? [])
+            .sorted { $0.orderIndex < $1.orderIndex }
+            .compactMap { track in
+                let nodes = track.nodes.filter(isLinked).sorted { $0.x < $1.x }
+                return nodes.isEmpty ? nil : LinkedTrack(track: track, nodes: nodes)
+            }
+    }
+}
+
+struct LinkedTracksView: View {
+    let tracks: [LinkedTrack]
+    let onRemove: (TimelineTrack, TimelineNode) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s - 2) {
+            ForEach(tracks) { item in
+                VStack(alignment: .leading, spacing: 5) {
+                    (item.track.title.isEmpty ? Text("Без названия") : Text(verbatim: item.track.title))
+                        .font(.caption)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                    FlowLayout {
+                        ForEach(item.nodes) { node in
+                            LinkChip(icon: node.eventType == .range ? "arrow.left.and.right" : nil,
+                                     title: node.title, hint: node.note) {
+                                onRemove(item.track, node)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

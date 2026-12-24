@@ -96,38 +96,8 @@ struct CharacterRowView: View {
     var isSelected: Bool = false
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.s - 2) {
-            Group {
-                if let data = character.photoData, let image = PlatformImage(data: data) {
-                    Image(platformImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    // Золотой — только у открытого персонажа
-                    ZStack {
-                        isSelected ? Theme.Palette.accent.opacity(0.2) : Theme.Palette.textPrimary.opacity(0.08)
-                        Text(character.name.prefix(1).uppercased())
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textSecondary)
-                    }
-                }
-            }
-            .frame(width: 32, height: 32)
-            .clipShape(Circle())
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(character.name)
-                    .font(.body)
-                    .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textPrimary)
-                if !character.role.isEmpty {
-                    Text(character.role)
-                        .font(.caption)
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                }
-            }
-            .lineLimit(1)
-        }
-        .help(Text(verbatim: character.role))
+        PersonRow(name: character.name, role: character.role,
+                  photoData: character.photoData, isSelected: isSelected)
     }
 }
 
@@ -358,18 +328,6 @@ struct CharacterTimelineSection: View {
 
     private var project: WritingProject? { character.project }
 
-    /// События с этим персонажем: линии по порядку, внутри линии — по времени
-    private var linkedTracks: [(track: TimelineTrack, nodes: [TimelineNode])] {
-        (project?.timelineTracks ?? [])
-            .sorted { $0.orderIndex < $1.orderIndex }
-            .compactMap { track in
-                let nodes = track.nodes
-                    .filter { $0.characterIDs.contains(character.id) }
-                    .sorted { $0.x < $1.x }
-                return nodes.isEmpty ? nil : (track, nodes)
-            }
-    }
-
     /// Узлы всех треков, где персонаж ещё не участвует
     private var availableNodes: [(track: TimelineTrack, node: TimelineNode)] {
         guard let project else { return [] }
@@ -381,27 +339,13 @@ struct CharacterTimelineSection: View {
     }
 
     var body: some View {
-        let tracks = linkedTracks
+        let tracks = LinkedTrack.list(in: project) { $0.characterIDs.contains(character.id) }
 
         ProfileLinksSection(title: "События", addHelp: "Добавить событие",
                             canAdd: !availableNodes.isEmpty, isPicking: $showPicker,
                             emptyText: tracks.isEmpty ? "Событий не добавлено" : nil) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.s - 2) {
-                ForEach(tracks, id: \.track.id) { item in
-                    VStack(alignment: .leading, spacing: 5) {
-                        (item.track.title.isEmpty ? Text("Без названия") : Text(verbatim: item.track.title))
-                            .font(.caption)
-                            .foregroundStyle(Theme.Palette.textSecondary)
-                        FlowLayout {
-                            ForEach(item.nodes) { node in
-                                LinkChip(icon: node.eventType == .range ? "arrow.left.and.right" : nil,
-                                         title: node.title, hint: node.note) {
-                                    unlinkNode(trackID: item.track.id, nodeID: node.id)
-                                }
-                            }
-                        }
-                    }
-                }
+            LinkedTracksView(tracks: tracks) { track, node in
+                unlinkNode(trackID: track.id, nodeID: node.id)
             }
         } picker: {
             CharacterTimelineNodePickerPopover(items: availableNodes) { track, node in
