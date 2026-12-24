@@ -11,8 +11,6 @@ struct ScreenplayWorkspace: View {
     @State private var selectedTrack: TimelineTrack? = nil
 
     @State private var showSceneInfo = false
-    @State private var showFilterPopover = false
-    @AppStorage("showSceneLabels") private var showLabels: Bool = false
     @Environment(\.dismiss) private var dismiss
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
@@ -90,17 +88,13 @@ struct ScreenplayWorkspace: View {
                 HStack(spacing: 0) {
                     // ── Средняя колонка (список) ─────────────────────────
                     listColumn
-                        .frame(width: 220)
-                        .background(Color("PrimaryAccent"))
-
-                    Rectangle()
-                        .fill(Color("Border"))
-                        .frame(width: 0.5)
+                        .listPanel(backdrop: detailBackground,
+                                   leadingDivider: columnVisibility != .detailOnly)
 
                     // ── Detail ─────────────────────────────────────────
                     detailColumn
                         .frame(maxWidth: .infinity)
-                        .background(Color("PrimaryAccent"))
+                        .background(detailBackground)
                 }
                 .navigationTitle("")
             }
@@ -130,33 +124,7 @@ struct ScreenplayWorkspace: View {
                     }
                     .buttonStyle(PressButtonStyle())
                     .help("Назад")
-
-                    if selectedModule == .screenplay {
-                        Group {
-                            Button {
-                                showLabels.toggle()
-                            } label: {
-                                GlassToolbarIcon("tag", isActive: showLabels, size: 36, glass: false)
-                            }
-                            .buttonStyle(PressButtonStyle())
-                            .help("Цветные метки")
-
-                            Button {
-                                showFilterPopover = true
-                            } label: {
-                                GlassToolbarIcon("line.3.horizontal.decrease", isActive: ChapterListFilter.isActive, size: 36, glass: false)
-                            }
-                            .buttonStyle(PressButtonStyle())
-                            .help("Фильтр")
-                            .popover(isPresented: $showFilterPopover, arrowEdge: .bottom) {
-                                ChapterFilterPopover()
-                            }
-                        }
-                        .transition(.opacity)
-                    }
                 }
-                .animation(.smooth(duration: 0.3), value: selectedModule)
-                .toolbarSlots(4)
             }
             .sharedBackgroundVisibility(.hidden)
 
@@ -199,6 +167,11 @@ struct ScreenplayWorkspace: View {
         }
     }
 
+    /// Фон справа от списка: он же виден за скруглёнными углами панели.
+    private var detailBackground: Color {
+        selectedModule == .screenplay ? Theme.Palette.editor : Theme.Palette.background
+    }
+
     @ViewBuilder
     private var listColumn: some View {
         switch selectedModule {
@@ -228,8 +201,10 @@ struct ScreenplayWorkspace: View {
         case .screenplay:
             if let scene = selectedScene {
                 SceneEditorView(scene: scene)
+            } else if (project.scenes ?? []).isEmpty {
+                Theme.Palette.editor
             } else {
-                placeholderView(icon: "film", text: "Выберите сцену")
+                placeholderView(icon: "film", text: "Выберите сцену", background: Theme.Palette.editor)
             }
         case .roles:
             if let role = selectedRole {
@@ -249,9 +224,10 @@ struct ScreenplayWorkspace: View {
     }
 
     @ViewBuilder
-    private func placeholderView(icon: String, text: LocalizedStringKey) -> some View {
+    private func placeholderView(icon: String, text: LocalizedStringKey,
+                                 background: Color = Theme.Palette.background) -> some View {
         ZStack {
-            Color("PrimaryAccent").ignoresSafeArea()
+            background.ignoresSafeArea()
             VStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: 36))

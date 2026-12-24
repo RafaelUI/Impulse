@@ -91,6 +91,213 @@ private struct SidebarRow: View {
     }
 }
 
+// MARK: - Двойная панель (сайдбар + список)
+//
+// Сайдбар и список — одна панель одного тона, от тулбара до низа окна. Между ними
+// разделитель, а правый край списка обведён линией со скруглением сверху и снизу.
+
+private struct ListPanelContour: Shape {
+    let radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        // Сверху линия выходит из разделителя под тулбаром, снизу уходит в край окна
+        let right = rect.maxX - 0.5
+        let top = rect.minY - 0.5
+        let bottom = rect.maxY - 0.5
+        var path = Path()
+        path.move(to: CGPoint(x: right - radius, y: top))
+        path.addArc(tangent1End: CGPoint(x: right, y: top),
+                    tangent2End: CGPoint(x: right, y: bottom), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: right, y: bottom),
+                    tangent2End: CGPoint(x: right - radius, y: bottom), radius: radius)
+        return path
+    }
+}
+
+extension View {
+    /// `backdrop` — фон соседней колонки, он виден за скруглёнными углами.
+    /// `leadingDivider` — линия между сайдбаром и списком; при скрытом сайдбаре не нужна.
+    func listPanel(width: CGFloat = 220, backdrop: Color, leadingDivider: Bool) -> some View {
+        let radius = Theme.Radius.large
+        return self
+            .frame(width: width)
+            .background(Theme.Palette.background)
+            .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: radius, topTrailingRadius: radius))
+            .overlay {
+                ListPanelContour(radius: radius)
+                    .stroke(Theme.Palette.border, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .leading) {
+                if leadingDivider {
+                    Rectangle()
+                        .fill(Theme.Palette.border)
+                        .frame(width: 1)
+                        .allowsHitTesting(false)
+                }
+            }
+            .background(backdrop)
+    }
+}
+
+// MARK: - Список документов (главы, сцены): строка
+
+/// Номер, название и объём; справа — статус (если не черновик) и цветная метка.
+struct DocumentListRow: View {
+    /// Порядковый номер в проекте (не в отфильтрованном списке).
+    let number: Int
+    var numberWidth: CGFloat = 18
+    let title: String
+    let status: ChapterStatus
+    /// nil — метки выключены или у документа её нет.
+    var label: RowLabelColor? = nil
+    let isSelected: Bool
+    /// Меняется вместе с текстом — сигнал пересчитать слова.
+    let revision: AnyHashable
+    let emptyText: LocalizedStringKey
+    let text: () -> String
+    let onSelect: () -> Void
+
+    /// nil — ещё не посчитано. Считаем в фоне и с паузой, а не на каждую букву.
+    @State private var words: Int? = nil
+    @State private var isHovered = false
+
+    private var fill: Color {
+        if isSelected { return Theme.Palette.accent.opacity(0.14) }
+        if isHovered  { return Theme.Palette.textPrimary.opacity(0.05) }
+        return .clear
+    }
+
+    /// Пока не посчитано — пустая строка той же высоты, чтобы список не прыгал.
+    private var volume: Text {
+        guard let words else { return Text(verbatim: " ") }
+        return words == 0 ? Text(emptyText) : Text("\(words) сл.")
+    }
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
+                Text(verbatim: "\(number)")
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textSecondary)
+                    .frame(width: numberWidth, alignment: .trailing)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    (title.isEmpty ? Text("Без названия") : Text(verbatim: title))
+                        .font(.body)
+                        .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textPrimary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    volume
+                        .font(.caption)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+
+                Spacer(minLength: 0)
+
+                // Черновик — обычное состояние, его не отмечаем: значок виден, когда он что-то сообщает
+                if status != .draft {
+                    Image(systemName: status.icon)
+                        .font(.callout)
+                        .foregroundStyle(status.color)
+                        .help(LocalizedStringKey(status.rawValue))
+                }
+                if let label {
+                    Circle()
+                        .fill(label.color)
+                        .frame(width: 10, height: 10)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.xs)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.small + 2, style: .continuous)
+                    .fill(fill)
+            )
+            .padding(.horizontal, Theme.Spacing.xs)
+            .padding(.vertical, 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .task(id: revision) {
+            if words != nil {
+                try? await Task.sleep(for: .milliseconds(800))
+                guard !Task.isCancelled else { return }
+            }
+            let text = text()
+            let count = await Task.detached(priority: .utility) {
+                text.split(whereSeparator: \.isWhitespace).count
+            }.value
+            guard !Task.isCancelled else { return }
+            words = count
+        }
+    }
+}
+
+// MARK: - Список документов: шапка
+
+/// Заголовок и кнопки: цветные метки, фильтр, «+» с формой создания.
+struct DocumentListHeader<Form: View>: View {
+    let title: LocalizedStringKey
+    let addHelp: LocalizedStringKey
+    @Binding var showLabels: Bool
+    @Binding var isAdding: Bool
+    @ViewBuilder var form: Form
+
+    // Фильтр общий для глав и сцен. Читаем через @AppStorage: чтение UserDefaults
+    // напрямую SwiftUI не отслеживает
+    @AppStorage(ChapterListFilter.statusesKey) private var statusesRaw: String = ""
+    @AppStorage(ChapterListFilter.colorsKey)   private var colorsRaw: String = ""
+    @State private var showFilter = false
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Text(title)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Theme.Palette.textSecondary)
+            Spacer(minLength: 0)
+
+            button("tag", isActive: showLabels, help: "Цветные метки") {
+                showLabels.toggle()
+            }
+
+            button("line.3.horizontal.decrease", isActive: !statusesRaw.isEmpty || !colorsRaw.isEmpty, help: "Фильтр") {
+                showFilter = true
+            }
+            .popover(isPresented: $showFilter, arrowEdge: .bottom) {
+                ChapterFilterPopover()
+            }
+
+            button("plus", foreground: Theme.Palette.accent, help: addHelp) {
+                isAdding = true
+            }
+            .popover(isPresented: $isAdding, arrowEdge: .bottom) {
+                form
+            }
+        }
+        // Высота и верхний отступ — как у первой строки сайдбара
+        .frame(height: 32)
+        .padding(.leading, Theme.Spacing.m)
+        .padding(.trailing, Theme.Spacing.s - 2)
+        .padding(.top, Theme.Spacing.xs)
+        .padding(.bottom, Theme.Spacing.xxs)
+    }
+
+    private func button(_ icon: String, isActive: Bool = false,
+                        foreground: Color = Theme.Palette.textSecondary,
+                        help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            GlassToolbarIcon(icon, isActive: isActive, size: 28, iconSize: 13,
+                             foreground: foreground, glass: false)
+        }
+        .buttonStyle(PressButtonStyle())
+        .help(help)
+        .accessibilityLabel(Text(help))
+    }
+}
+
 // MARK: - Пустое состояние
 //
 // Общий вид для пустых списков. minWidth не даёт словам переноситься по буквам,
@@ -122,6 +329,18 @@ struct EmptyStateView: View {
         .padding(.horizontal, Theme.Spacing.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.Palette.background.ignoresSafeArea())
+    }
+}
+
+// MARK: - Строки для AppKit
+
+/// Text() сам следит за языком, выбранным в настройках, а надписям AppKit нужна готовая строка.
+enum AppText {
+    static func string(_ key: String, _ locale: Locale) -> String {
+        let language = locale.language.languageCode?.identifier ?? "ru"
+        guard let path = Bundle.main.path(forResource: language, ofType: "lproj"),
+              let bundle = Bundle(path: path) else { return key }
+        return bundle.localizedString(forKey: key, value: key, table: nil)
     }
 }
 

@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 
 private struct SceneRow: View {
     let scene: ScreenScene
+    let number: Int
+    var numberWidth: CGFloat = 18
     let isSelected: Bool
     var isDragTarget: Bool = false
     var showLabels: Bool = false
@@ -14,45 +16,18 @@ private struct SceneRow: View {
     let onDelete: () -> Void
 
     var body: some View {
-        Button(action: onSelect) {
-            HStack(spacing: 0) {
-                if showLabels {
-                    let labelColor = RowLabelColor(rawValue: scene.colorLabel)
-                    Circle()
-                        .fill(labelColor?.color ?? Color.clear)
-                        .frame(width: 8, height: 8)
-                        .padding(.leading, 10)
-                        .padding(.trailing, 6)
-                        .padding(.vertical, 4)
-                } else {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.yellow.opacity(0.8))
-                        .frame(width: 3)
-                        .padding(.vertical, 4)
-                        .padding(.leading, 8)
-                }
-                HStack(spacing: 8) {
-                    Image(systemName: scene.status.icon)
-                        .foregroundStyle(isSelected ? Color("AccentColor") : scene.status.color)
-                        .frame(width: 16)
-                    Text(scene.title.isEmpty ? "Без названия" : scene.title)
-                        .font(.body)
-                        .foregroundStyle(isSelected ? Color("AccentColor") : Color("PrimaryText"))
-                    Spacer()
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 7)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(isSelected ? Color("AccentColor").opacity(0.12) : Color.clear)
-            )
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        DocumentListRow(
+            number: number,
+            numberWidth: numberWidth,
+            title: scene.title,
+            status: scene.status,
+            label: showLabels ? RowLabelColor(rawValue: scene.colorLabel) : nil,
+            isSelected: isSelected,
+            revision: [scene.updatedAt.timeIntervalSinceReferenceDate, Double(scene.activeVariationIndex)],
+            emptyText: "Сцена пуста",
+            text: { scene.activeText },
+            onSelect: onSelect
+        )
         .overlay(alignment: .top) {
             if isDragTarget {
                 Rectangle()
@@ -127,8 +102,8 @@ struct SceneListView: View {
 
     var sorted: [ScreenScene] {
         let all = (project.scenes ?? []).sorted { $0.orderIndex < $1.orderIndex }
-        let statuses = ChapterListFilter.activeStatuses()
-        let colors   = ChapterListFilter.activeColors()
+        let statuses = ChapterListFilter.statuses(from: statusesRaw)
+        let colors   = ChapterListFilter.colors(from: colorsRaw)
         guard !statuses.isEmpty || !colors.isEmpty else { return all }
         return all.filter { scene in
             let statusMatch = statuses.isEmpty || statuses.contains(scene.status)
@@ -141,46 +116,23 @@ struct SceneListView: View {
         }
     }
 
+    /// Номера по порядку в сценарии: при включённом фильтре они не сдвигаются.
+    private var numbers: [UUID: Int] {
+        let all = (project.scenes ?? []).sorted { $0.orderIndex < $1.orderIndex }
+        return Dictionary(all.enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private var isFiltered: Bool { !statusesRaw.isEmpty || !colorsRaw.isEmpty }
+
     var body: some View {
-        sceneList
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { isAdding = true } label: {
-                        GlassToolbarIcon("plus")
-                    }
-                    .buttonStyle(PressButtonStyle())
-                    .help("Новая сцена")
-                    .popover(isPresented: $isAdding) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Новая сцена")
-                                .font(.headline)
-                                .foregroundStyle(Color("PrimaryText"))
-                            TextField("Название сцены", text: $newTitle)
-                                .textFieldStyle(.plain)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .frame(width: 220)
-                                .glassEffect(in: .rect(cornerRadius: 8))
-                                .onSubmit {
-                                    if !newTitle.trimmingCharacters(in: .whitespaces).isEmpty {
-                                        addScene(); isAdding = false
-                                    }
-                                }
-                            HStack {
-                                Button("Отмена") { newTitle = ""; isAdding = false }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(Color("SecondaryText"))
-                                Spacer()
-                                Button("Создать") { addScene(); isAdding = false }
-                                    .buttonStyle(.borderedProminent)
-                                    .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
-                            }
-                        }
-                        .padding(18)
-                    }
-                }
-                .sharedBackgroundVisibility(.hidden)
+        VStack(spacing: 0) {
+            DocumentListHeader(title: "Сцены", addHelp: "Новая сцена",
+                               showLabels: $showLabels, isAdding: $isAdding) {
+                newSceneForm
             }
+            sceneList
+        }
+        .background(Theme.Palette.background)
             .popover(isPresented: Binding(
                 get: { editingScene != nil },
                 set: { if !$0 { editingScene = nil } }
@@ -213,13 +165,45 @@ struct SceneListView: View {
             }
     }
 
+    private var newSceneForm: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Новая сцена")
+                .font(.headline)
+                .foregroundStyle(Color("PrimaryText"))
+            TextField("Название сцены", text: $newTitle)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .frame(width: 220)
+                .glassEffect(in: .rect(cornerRadius: 8))
+                .onSubmit {
+                    if !newTitle.trimmingCharacters(in: .whitespaces).isEmpty {
+                        addScene(); isAdding = false
+                    }
+                }
+            HStack {
+                Button("Отмена") { newTitle = ""; isAdding = false }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color("SecondaryText"))
+                Spacer()
+                Button("Создать") { addScene(); isAdding = false }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(18)
+    }
+
     @ViewBuilder
     private var sceneList: some View {
+        let numbers = numbers
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(sorted, id: \.id) { scene in
                     SceneRow(
                         scene: scene,
+                        number: numbers[scene.id] ?? 0,
+                        numberWidth: numbers.count > 99 ? 28 : 18,
                         isSelected: selectedScene?.persistentModelID == scene.persistentModelID,
                         isDragTarget: dropTargetID == scene.id,
                         showLabels: showLabels,
@@ -257,29 +241,22 @@ struct SceneListView: View {
                     ))
                 }
             }
+            .padding(.bottom, Theme.Spacing.xs)
         }
-        .background(Color("PrimaryAccent"))
+        .background(Theme.Palette.background)
         .overlay {
             if (project.scenes ?? []).isEmpty {
-                ZStack {
-                    Color("PrimaryAccent").ignoresSafeArea()
-                    VStack(spacing: 8) {
-                        Image(systemName: "film")
-                            .font(.system(size: 36))
-                            .foregroundStyle(Color("SecondaryText").opacity(0.4))
-                        Text("Сцен пока нет")
-                            .foregroundStyle(Color("SecondaryText"))
-                        Text("Нажмите + чтобы добавить первую")
-                            .font(.caption)
-                            .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                    }
-                }
+                EmptyStateView(icon: "film", title: "Сцен пока нет", hint: "Нажмите + чтобы добавить первую")
+            } else if isFiltered && sorted.isEmpty {
+                EmptyStateView(icon: "line.3.horizontal.decrease", title: "Ничего не найдено")
             }
         }
     }
 
     private func reorderScenes(from fromID: UUID, to toID: UUID) {
-        var reordered = sorted
+        // Переставляем в полном списке: при включённом фильтре `sorted` — только часть сцен,
+        // и новые номера совпали бы с номерами скрытых
+        var reordered = (project.scenes ?? []).sorted { $0.orderIndex < $1.orderIndex }
         guard
             let fromIdx = reordered.firstIndex(where: { $0.id == fromID }),
             let toIdx   = reordered.firstIndex(where: { $0.id == toID }),
@@ -296,7 +273,9 @@ struct SceneListView: View {
     private func addScene() {
         let title = newTitle.trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return }
-        let scene = ScreenScene(title: title, orderIndex: (project.scenes ?? []).count)
+        // Не count: после удаления сцены он может совпасть с номером существующей
+        let nextIndex = ((project.scenes ?? []).map(\.orderIndex).max() ?? -1) + 1
+        let scene = ScreenScene(title: title, orderIndex: nextIndex)
         scene.project = project
         project.scenes = (project.scenes ?? []) + [scene]
         try? modelContext.save()
@@ -312,6 +291,8 @@ struct SceneEditorView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage("editorFontSize") private var fontSize: Double = 17
     @AppStorage("editorPadding")  private var editorPadding: Double = 30
+    @AppStorage("editorNarrowColumn") private var narrowColumn = true
+    @Environment(\.locale) private var locale
 
     // Локальный индекс активной вариации (синхронизируется с моделью)
     @State private var activeIndex: Int = 0
@@ -346,24 +327,17 @@ struct SceneEditorView: View {
             .padding(.bottom, Theme.Spacing.xxs)
             .background(Color("Editor"))
 
-            ZStack(alignment: .topLeading) {
-                if currentText.wrappedValue.isEmpty && currentRTF.wrappedValue.isEmpty {
-                    Text("Начните писать...")
-                        .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                        .font(.system(size: fontSize, design: .serif))
-                        .padding(.top, 16)
-                        .padding(.leading, editorPadding + 6)
-                        .allowsHitTesting(false)
-                }
-                RichTextEditor(
-                    rtfData: currentRTF,
-                    plainText: currentText,
-                    fontSize: fontSize,
-                    horizontalPadding: editorPadding,
-                    topPadding: 16
-                )
-                .id(activeVariationID)
-            }
+            RichTextEditor(
+                rtfData: currentRTF,
+                plainText: currentText,
+                fontSize: fontSize,
+                horizontalPadding: editorPadding,
+                topPadding: 16,
+                columnWidth: narrowColumn ? RichTextEditor.comfortableWidth(fontSize: fontSize) : nil,
+                title: scene.title.isEmpty ? AppText.string("Без названия", locale) : scene.title,
+                placeholder: AppText.string("Начните писать...", locale)
+            )
+            .id(activeVariationID)
             .background(Color("Editor"))
         }
         .background(Color("Editor"))

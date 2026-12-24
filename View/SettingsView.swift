@@ -136,6 +136,7 @@ struct AppearanceSectionView: View {
 struct EditorSectionView: View {
     @AppStorage("editorFontSize")    private var fontSize: Double = 17
     @AppStorage("editorPadding")     private var padding: Double = 30
+    @AppStorage("editorNarrowColumn") private var narrowColumn = true
     @AppStorage("timelineDotRadius") private var dotRadius: Double = 7
     @ObservedObject private var languageManager = LanguageManager.shared
 
@@ -200,6 +201,24 @@ struct EditorSectionView: View {
                     min: 11, max: 28, step: 1,
                     display: { "\(Int($0)) pt" }
                 )
+
+                Divider().padding(.leading, 16)
+
+                // Ограничение ширины строки в главах и сценах (около 70 знаков)
+                HStack {
+                    Text("Узкая колонка текста")
+                        .font(.body)
+                        .foregroundStyle(Color("PrimaryText"))
+                    Spacer()
+                    Toggle("", isOn: $narrowColumn)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .tint(Color("AccentColor"))
+                        .accessibilityLabel(Text("Узкая колонка текста"))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
 
                 Divider().padding(.leading, 16)
 

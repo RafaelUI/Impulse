@@ -25092,7 +25092,6 @@
       }
     },
     "Сцены" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -26483,6 +26482,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Узел"
+          }
+        }
+      }
+    },
+    "Узкая колонка текста" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schmale Textspalte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Narrow text column"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colonne de texte étroite"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Узкая колонка текста"
           }
         }
       }

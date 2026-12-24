@@ -13,8 +13,6 @@ struct BookWorkspace: View {
     @State private var selectedTrack: TimelineTrack? = nil
     @State private var textJump: TextJump? = nil
 
-    @AppStorage("showChapterLabels") private var showLabels: Bool = false
-    @State private var showFilterPopover = false
     @Environment(\.dismiss) private var dismiss
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
@@ -78,18 +76,13 @@ struct BookWorkspace: View {
                 HStack(spacing: 0) {
                     // ── Средняя колонка (список) ─────────────────────────
                     listColumn
-                        .frame(width: 220)
-                        .background(Color("PrimaryAccent"))
-
-                    // ── Разделитель ──────────────────────────────────────
-                    Rectangle()
-                        .fill(Color("Border"))
-                        .frame(width: 0.5)
+                        .listPanel(backdrop: detailBackground,
+                                   leadingDivider: columnVisibility != .detailOnly)
 
                     // ── Detail (редактор / карточка) ─────────────────────
                     detailColumn
                         .frame(maxWidth: .infinity)
-                        .background(Color("PrimaryAccent"))
+                        .background(detailBackground)
                 }
                 .navigationTitle("")
             }
@@ -150,33 +143,7 @@ struct BookWorkspace: View {
                        }
                        .buttonStyle(PressButtonStyle())
                        .help("Назад")
-
-                       if selectedModule == .manuscript {
-                           Group {
-                               Button {
-                                   showLabels.toggle()
-                               } label: {
-                                   GlassToolbarIcon("tag", isActive: showLabels, size: 36, glass: false)
-                               }
-                               .buttonStyle(PressButtonStyle())
-                               .help("Цветные метки")
-
-                               Button {
-                                   showFilterPopover = true
-                               } label: {
-                                   GlassToolbarIcon("line.3.horizontal.decrease", isActive: ChapterListFilter.isActive, size: 36, glass: false)
-                               }
-                               .buttonStyle(PressButtonStyle())
-                               .help("Фильтр")
-                               .popover(isPresented: $showFilterPopover, arrowEdge: .bottom) {
-                                   ChapterFilterPopover()
-                               }
-                           }
-                           .transition(.opacity)
-                       }
                    }
-                   .animation(.smooth(duration: 0.3), value: selectedModule)
-                   .toolbarSlots(4)
                }
                .sharedBackgroundVisibility(.hidden)
 
@@ -198,6 +165,11 @@ struct BookWorkspace: View {
             if newModule != .worldBuilding { selectedLocation = nil }
         }
         .background(WindowStyler(token: "\(String(describing: selectedModule))|\(String(describing: columnVisibility))").frame(width: 0, height: 0))
+    }
+
+    /// Фон справа от списка: он же виден за скруглёнными углами панели.
+    private var detailBackground: Color {
+        selectedModule == .manuscript ? Theme.Palette.editor : Theme.Palette.background
     }
 
     @ViewBuilder
@@ -243,9 +215,9 @@ struct BookWorkspace: View {
             if let chapter = selectedChapter {
                 ChapterEditorView(chapter: chapter, jump: $textJump, onOpenPassage: open)
             } else if (project.chapters ?? []).isEmpty {
-                Theme.Palette.background
+                Theme.Palette.editor
             } else {
-                placeholderView(icon: "doc.text", text: "Выберите главу")
+                placeholderView(icon: "doc.text", text: "Выберите главу", background: Theme.Palette.editor)
             }
         case .worldBuilding:
             if let location = selectedLocation {
@@ -267,9 +239,10 @@ struct BookWorkspace: View {
     }
 
     @ViewBuilder
-    private func placeholderView(icon: String, text: LocalizedStringKey) -> some View {
+    private func placeholderView(icon: String, text: LocalizedStringKey,
+                                 background: Color = Theme.Palette.background) -> some View {
         ZStack {
-            Color("PrimaryAccent").ignoresSafeArea()
+            background.ignoresSafeArea()
             VStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: 36))

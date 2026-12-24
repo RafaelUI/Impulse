@@ -182,13 +182,19 @@ enum ChapterListFilter {
     }
 
     static func activeStatuses() -> Set<ChapterStatus> {
-        let raw = UserDefaults.standard.string(forKey: statusesKey) ?? ""
-        return Set(raw.split(separator: ",").compactMap { ChapterStatus(rawValue: String($0)) })
+        statuses(from: UserDefaults.standard.string(forKey: statusesKey) ?? "")
+    }
+
+    static func statuses(from raw: String) -> Set<ChapterStatus> {
+        Set(raw.split(separator: ",").compactMap { ChapterStatus(rawValue: String($0)) })
     }
 
     static func activeColors() -> Set<RowLabelColor> {
-        let raw = UserDefaults.standard.string(forKey: colorsKey) ?? ""
-        return Set(raw.split(separator: ",").compactMap { RowLabelColor(rawValue: String($0)) })
+        colors(from: UserDefaults.standard.string(forKey: colorsKey) ?? "")
+    }
+
+    static func colors(from raw: String) -> Set<RowLabelColor> {
+        Set(raw.split(separator: ",").compactMap { RowLabelColor(rawValue: String($0)) })
     }
 
     static func toggleStatus(_ status: ChapterStatus) {
@@ -215,8 +221,8 @@ struct ChapterFilterPopover: View {
     @AppStorage(ChapterListFilter.statusesKey) private var statusesRaw: String = ""
     @AppStorage(ChapterListFilter.colorsKey)   private var colorsRaw: String = ""
 
-    private var activeStatuses: Set<ChapterStatus> { ChapterListFilter.activeStatuses() }
-    private var activeColors: Set<RowLabelColor>   { ChapterListFilter.activeColors() }
+    private var activeStatuses: Set<ChapterStatus> { ChapterListFilter.statuses(from: statusesRaw) }
+    private var activeColors: Set<RowLabelColor>   { ChapterListFilter.colors(from: colorsRaw) }
     private var hasFilters: Bool { !statusesRaw.isEmpty || !colorsRaw.isEmpty }
 
     var body: some View {
@@ -360,6 +366,8 @@ enum RowLabelColor: String, CaseIterable {
 
 private struct ChapterRow: View {
     let chapter: Chapter
+    let number: Int
+    var numberWidth: CGFloat = 18
     let isSelected: Bool
     var isDragTarget: Bool = false
     var showLabels: Bool = false
@@ -368,46 +376,18 @@ private struct ChapterRow: View {
     let onDelete: () -> Void
 
     var body: some View {
-        Button(action: onSelect) {
-            HStack(spacing: 0) {
-                // Полоска: жёлтая цитата (без галочки) или цветной круг (с галочкой)
-                if showLabels {
-                    let labelColor = RowLabelColor(rawValue: chapter.colorLabel)
-                    Circle()
-                        .fill(labelColor?.color ?? Color.clear)
-                        .frame(width: 13, height: 13)
-                        .padding(.leading, 10)
-                        .padding(.trailing, 6)
-                        .padding(.vertical, 4)
-                } else {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.yellow.opacity(0.8))
-                        .frame(width: 3)
-                        .padding(.vertical, 4)
-                        .padding(.leading, 8)
-                }
-                HStack(spacing: 8) {
-                    Image(systemName: chapter.status.icon)
-                        .foregroundStyle(isSelected ? Color("AccentColor") : chapter.status.color)
-                        .frame(width: 16)
-                    Text(chapter.title.isEmpty ? "Без названия" : chapter.title)
-                        .font(.body)
-                        .foregroundStyle(isSelected ? Color("AccentColor") : Color("PrimaryText"))
-                    Spacer()
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 7)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(isSelected ? Color("AccentColor").opacity(0.12) : Color.clear)
-            )
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        DocumentListRow(
+            number: number,
+            numberWidth: numberWidth,
+            title: chapter.title,
+            status: chapter.status,
+            label: showLabels ? RowLabelColor(rawValue: chapter.colorLabel) : nil,
+            isSelected: isSelected,
+            revision: chapter.updatedAt,
+            emptyText: "Глава пуста",
+            text: { chapter.text },
+            onSelect: onSelect
+        )
         .overlay(alignment: .top) {
             if isDragTarget {
                 Rectangle()
@@ -495,8 +475,10 @@ struct ChapterListView: View {
 
     var sorted: [Chapter] {
         let all = (project.chapters ?? []).sorted { $0.orderIndex < $1.orderIndex }
-        let statuses = ChapterListFilter.activeStatuses()
-        let colors   = ChapterListFilter.activeColors()
+        // Именно через @AppStorage: чтение UserDefaults напрямую SwiftUI не отслеживает,
+        // и список не обновлялся при выборе фильтра
+        let statuses = ChapterListFilter.statuses(from: statusesRaw)
+        let colors   = ChapterListFilter.colors(from: colorsRaw)
         guard !statuses.isEmpty || !colors.isEmpty else { return all }
         return all.filter { chapter in
             let statusMatch = statuses.isEmpty || statuses.contains(chapter.status)
@@ -509,46 +491,21 @@ struct ChapterListView: View {
         }
     }
 
+    /// Номера по порядку в книге: при включённом фильтре они не сдвигаются.
+    private var numbers: [UUID: Int] {
+        let all = (project.chapters ?? []).sorted { $0.orderIndex < $1.orderIndex }
+        return Dictionary(all.enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { first, _ in first })
+    }
+
     var body: some View {
-        chapterList
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { isAdding = true } label: {
-                        GlassToolbarIcon("plus")
-                    }
-                    .buttonStyle(PressButtonStyle())
-                    .help("Новая глава")
-                    .popover(isPresented: $isAdding) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Новая глава")
-                                .font(.headline)
-                                .foregroundStyle(Color("PrimaryText"))
-                            TextField("Название главы", text: $newTitle)
-                                .textFieldStyle(.plain)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .frame(width: 220)
-                                .glassEffect(in: .rect(cornerRadius: 8))
-                                .onSubmit {
-                                    if !newTitle.trimmingCharacters(in: .whitespaces).isEmpty {
-                                        addChapter(); isAdding = false
-                                    }
-                                }
-                            HStack {
-                                Button("Отмена") { newTitle = ""; isAdding = false }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(Color("SecondaryText"))
-                                Spacer()
-                                Button("Создать") { addChapter(); isAdding = false }
-                                    .buttonStyle(.borderedProminent)
-                                    .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
-                            }
-                        }
-                        .padding(18)
-                    }
-                }
-                .sharedBackgroundVisibility(.hidden)
+        VStack(spacing: 0) {
+            DocumentListHeader(title: "Главы", addHelp: "Новая глава",
+                               showLabels: $showLabels, isAdding: $isAdding) {
+                newChapterForm
             }
+            chapterList
+        }
+        .background(Theme.Palette.background)
             .popover(isPresented: Binding(
                 get: { editingChapter != nil },
                 set: { if !$0 { editingChapter = nil } }
@@ -581,13 +538,47 @@ struct ChapterListView: View {
             }
     }
 
+    private var isFiltered: Bool { !statusesRaw.isEmpty || !colorsRaw.isEmpty }
+
+    private var newChapterForm: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Новая глава")
+                .font(.headline)
+                .foregroundStyle(Color("PrimaryText"))
+            TextField("Название главы", text: $newTitle)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .frame(width: 220)
+                .glassEffect(in: .rect(cornerRadius: 8))
+                .onSubmit {
+                    if !newTitle.trimmingCharacters(in: .whitespaces).isEmpty {
+                        addChapter(); isAdding = false
+                    }
+                }
+            HStack {
+                Button("Отмена") { newTitle = ""; isAdding = false }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color("SecondaryText"))
+                Spacer()
+                Button("Создать") { addChapter(); isAdding = false }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(18)
+    }
+
     @ViewBuilder
     private var chapterList: some View {
+        let numbers = numbers
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(sorted, id: \.id) { chapter in
                     ChapterRow(
                         chapter: chapter,
+                        number: numbers[chapter.id] ?? 0,
+                        numberWidth: numbers.count > 99 ? 28 : 18,
                         isSelected: selectedChapter?.persistentModelID == chapter.persistentModelID,
                         isDragTarget: dropTargetID == chapter.id,
                         showLabels: showLabels,
@@ -625,17 +616,22 @@ struct ChapterListView: View {
                     ))
                 }
             }
+            .padding(.bottom, Theme.Spacing.xs)
         }
         .background(Color("PrimaryAccent"))
         .overlay {
             if (project.chapters ?? []).isEmpty {
                 emptyChaptersView
+            } else if isFiltered && sorted.isEmpty {
+                EmptyStateView(icon: "line.3.horizontal.decrease", title: "Ничего не найдено")
             }
         }
     }
 
     private func reorderChapters(from fromID: UUID, to toID: UUID) {
-        var reordered = sorted
+        // Переставляем в полном списке: при включённом фильтре `sorted` — только часть глав,
+        // и новые номера совпали бы с номерами скрытых
+        var reordered = (project.chapters ?? []).sorted { $0.orderIndex < $1.orderIndex }
         guard
             let fromIdx = reordered.firstIndex(where: { $0.id == fromID }),
             let toIdx   = reordered.firstIndex(where: { $0.id == toID }),
@@ -657,7 +653,9 @@ struct ChapterListView: View {
     private func addChapter() {
         let title = newTitle.trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return }
-        let chapter = Chapter(title: title, orderIndex: (project.chapters ?? []).count)
+        // Не count: после удаления главы он может совпасть с номером существующей
+        let nextIndex = ((project.chapters ?? []).map(\.orderIndex).max() ?? -1) + 1
+        let chapter = Chapter(title: title, orderIndex: nextIndex)
         chapter.project = project
         project.chapters = (project.chapters ?? []) + [chapter]
         try? modelContext.save()
@@ -678,6 +676,8 @@ struct ChapterEditorView: View {
     @State private var selectedPanelTab: PanelTab = .characters
     @AppStorage("editorFontSize") private var fontSize: Double = 17
     @AppStorage("editorPadding")  private var editorPadding: Double = 30
+    @AppStorage("editorNarrowColumn") private var narrowColumn = true
+    @Environment(\.locale) private var locale
     /// Время последнего сохранённого снапшота для этой главы
     @State private var lastSnapshotDate: Date = .distantPast
     /// Дебаунс-задача автосохранения (чтобы не писать в SwiftData/CloudKit на каждый символ)
@@ -706,29 +706,22 @@ struct ChapterEditorView: View {
         VStack(spacing: 0) {
             // ── Редактор + боковая панель ─────────────────────────
             HStack(spacing: 0) {
-                ZStack(alignment: .topLeading) {
-                    if chapter.text.isEmpty && chapter.textData.isEmpty {
-                        Text("Начните писать...")
-                            .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                            .font(.system(size: fontSize, design: .serif))
-                            .padding(.top, 16)
-                            .padding(.leading, editorPadding + 6)
-                            .allowsHitTesting(false)
-                    }
-                    RichTextEditor(
-                        rtfData: Bindable(chapter).textData,
-                        plainText: Bindable(chapter).text,
-                        fontSize: fontSize,
-                        horizontalPadding: editorPadding,
-                        topPadding: 16,
-                        jump: jump?.chapterID == chapter.id ? jump : nil,
-                        onJumped: { jump = nil },
-                        onCursorMove: { cursor = $0 }
-                    )
-                    // Идентичность редактора привязана к главе: при переключении
-                    // создаётся свежий NSTextView, контент глав больше не "протекает".
-                    .id(chapter.id)
-                }
+                RichTextEditor(
+                    rtfData: Bindable(chapter).textData,
+                    plainText: Bindable(chapter).text,
+                    fontSize: fontSize,
+                    horizontalPadding: editorPadding,
+                    topPadding: 16,
+                    columnWidth: narrowColumn ? RichTextEditor.comfortableWidth(fontSize: fontSize) : nil,
+                    title: chapter.title.isEmpty ? AppText.string("Без названия", locale) : chapter.title,
+                    placeholder: AppText.string("Начните писать...", locale),
+                    jump: jump?.chapterID == chapter.id ? jump : nil,
+                    onJumped: { jump = nil },
+                    onCursorMove: { cursor = $0 }
+                )
+                // Идентичность редактора привязана к главе: при переключении
+                // создаётся свежий NSTextView, контент глав больше не "протекает".
+                .id(chapter.id)
                 .background(Color("Editor"))
 
                 // ── Боковая панель ────────────────────────────────

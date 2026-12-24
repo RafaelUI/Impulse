@@ -25,6 +25,101 @@ final class ImpulseTextView: NSTextView {
     var bodyFont: NSFont = .systemFont(ofSize: 17)
     var bodyColor: NSColor = .labelColor
 
+    // MARK: Колонка текста, название и подсказка
+    //
+    // Название лежит внутри прокрутки, над первой строкой, и уезжает вместе с текстом.
+    // Это отдельная надпись, а не часть документа: в RTF, поиск и экспорт она не попадает.
+
+    struct ColumnLayout: Equatable {
+        /// Наименьший отступ по бокам.
+        var side: CGFloat = 0
+        var top: CGFloat = 0
+        /// Наибольшая ширина строки; лишнее место делится поровну слева и справа.
+        var columnWidth: CGFloat? = nil
+        var title: String? = nil
+        var placeholder: String? = nil
+        var fontSize: CGFloat = 17
+    }
+
+    var columnLayout = ColumnLayout() {
+        didSet {
+            guard columnLayout != oldValue else { return }
+            updateLabels()
+            layoutColumn()
+        }
+    }
+
+    private var titleLabel: NSTextField?
+    private var placeholderLabel: NSTextField?
+
+    private func updateLabels() {
+        titleLabel = label(titleLabel, text: columnLayout.title,
+                           size: columnLayout.fontSize * 1.6, color: NSColor(named: "PrimaryText"))
+        placeholderLabel = label(placeholderLabel, text: columnLayout.placeholder,
+                                 size: columnLayout.fontSize, color: NSColor(named: "SecondaryText"))
+        updatePlaceholder()
+    }
+
+    private func label(_ existing: NSTextField?, text: String?, size: CGFloat, color: NSColor?) -> NSTextField? {
+        guard let text else {
+            existing?.removeFromSuperview()
+            return nil
+        }
+        let field = existing ?? NSTextField(wrappingLabelWithString: "")
+        field.isSelectable = false
+        field.stringValue = text
+        field.font = NSFont(name: "Georgia", size: size) ?? .systemFont(ofSize: size)
+        field.textColor = color ?? .labelColor
+        if field.superview !== self { addSubview(field) }
+        return field
+    }
+
+    func updatePlaceholder() {
+        placeholderLabel?.isHidden = !string.isEmpty
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        updatePlaceholder()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let oldWidth = frame.width
+        super.setFrameSize(newSize)
+        // Высота меняется при каждом наборе строки, а колонка зависит только от ширины
+        if frame.width != oldWidth { layoutColumn() }
+    }
+
+    private func layoutColumn() {
+        var side = columnLayout.side
+        if let columnWidth = columnLayout.columnWidth {
+            side = max(side, ((bounds.width - columnWidth) / 2).rounded(.down))
+        }
+        let textLeft = side + (textContainer?.lineFragmentPadding ?? 0)
+        let textWidth = max(bounds.width - textLeft * 2, 0)
+        var top = columnLayout.top
+
+        // У NSTextField свои 2 pt по бокам — сдвигаем, чтобы буквы встали ровно над текстом
+        func place(_ field: NSTextField, y: CGFloat) -> CGFloat {
+            let width = textWidth + 4
+            let fit = NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)
+            let height = ceil(field.cell?.cellSize(forBounds: fit).height ?? 0)
+            field.frame = NSRect(x: textLeft - 2, y: y, width: width, height: height)
+            return height
+        }
+
+        if let titleLabel, textWidth > 0 {
+            let titleTop: CGFloat = 40
+            top = titleTop + place(titleLabel, y: titleTop) + 20
+        }
+        if let placeholderLabel, textWidth > 0 {
+            _ = place(placeholderLabel, y: top)
+        }
+
+        let inset = NSSize(width: side, height: top)
+        if textContainerInset != inset { textContainerInset = inset }
+    }
+
     // MARK: Контрольный список
 
     /// Клик по «☐»/«☑» в начале строки переключает отметку.
@@ -36,6 +131,8 @@ final class ImpulseTextView: NSTextView {
     }
 
     private func toggleCheckbox(at point: NSPoint) -> Bool {
+        // Клик по названию над текстом — не клик по первой строке
+        guard point.y >= textContainerOrigin.y else { return false }
         let index = characterIndexForInsertion(at: point)
         let str = string as NSString
         for c in [index, index - 1] where c >= 0 && c < str.length {

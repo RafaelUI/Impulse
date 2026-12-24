@@ -17,6 +17,12 @@ struct RichTextEditor: NSViewRepresentable {
     var fontSize: Double
     var horizontalPadding: Double
     var topPadding: Double
+    /// Наибольшая ширина строки. nil — текст занимает всё место между отступами.
+    var columnWidth: Double? = nil
+    /// Название над текстом (не входит в сам текст).
+    var title: String? = nil
+    /// Подсказка в пустом редакторе.
+    var placeholder: String? = nil
     /// Поисковый запрос из тулбара — подсвечивает совпадения в тексте
     var searchQuery: String = ""
     /// Показать это место текста; выполняется один раз, затем вызывается onJumped.
@@ -47,10 +53,7 @@ struct RichTextEditor: NSViewRepresentable {
         textView.isContinuousSpellCheckingEnabled = true
         textView.backgroundColor = .clear
         textView.drawsBackground = false
-        textView.textContainerInset = NSSize(
-            width: horizontalPadding,
-            height: topPadding
-        )
+        applyLayout(to: textView)
 
         scrollView.backgroundColor = .clear
         scrollView.drawsBackground = false
@@ -60,6 +63,7 @@ struct RichTextEditor: NSViewRepresentable {
 
         applyFont(to: textView)
         loadContent(into: textView)
+        (textView as? ImpulseTextView)?.updatePlaceholder()
         context.coordinator.appliedFontSize = fontSize
 
         return scrollView
@@ -78,11 +82,7 @@ struct RichTextEditor: NSViewRepresentable {
             applyFont(to: textView)
         }
 
-        // Update padding
-        let targetInset = NSSize(width: horizontalPadding, height: topPadding)
-        if textView.textContainerInset != targetInset {
-            textView.textContainerInset = targetInset
-        }
+        applyLayout(to: textView)
 
         // NOTE: содержимое НЕ перезагружаем по сравнению RTF-байтов.
         // Сериализация RTF не идемпотентна (цветовые таблицы / нормализация
@@ -126,6 +126,21 @@ struct RichTextEditor: NSViewRepresentable {
     }
 
     // MARK: - Helpers
+
+    /// Ширина колонки, при которой в строке около 70 знаков — удобно для долгого чтения.
+    /// Растёт вместе со шрифтом, поэтому число знаков почти не меняется.
+    static func comfortableWidth(fontSize: Double) -> Double { fontSize * 36 + 10 }
+
+    private func applyLayout(to textView: NSTextView) {
+        (textView as? ImpulseTextView)?.columnLayout = ImpulseTextView.ColumnLayout(
+            side: horizontalPadding,
+            top: topPadding,
+            columnWidth: columnWidth.map { CGFloat($0) },
+            title: title,
+            placeholder: placeholder,
+            fontSize: fontSize
+        )
+    }
 
     private func applyHighlight(to textView: NSTextView, query: String) {
         guard let storage = textView.textStorage else { return }
