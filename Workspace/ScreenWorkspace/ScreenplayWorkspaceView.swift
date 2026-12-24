@@ -215,6 +215,7 @@ struct ScreenplayWorkspace: View {
                         selectedModule = .screenplay
                     }
                 )
+                .id(role.persistentModelID)
             } else {
                 placeholderView(icon: "person", text: "Выберите роль")
             }

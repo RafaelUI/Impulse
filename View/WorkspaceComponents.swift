@@ -140,6 +140,81 @@ extension View {
     }
 }
 
+// MARK: - Строка списка: отступы, выделение, наведение
+
+private struct ListRowSelection: ViewModifier {
+    let isSelected: Bool
+    @State private var isHovered = false
+
+    private var fill: Color {
+        if isSelected { return Theme.Palette.accent.opacity(0.14) }
+        if isHovered  { return Theme.Palette.textPrimary.opacity(0.05) }
+        return .clear
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, Theme.Spacing.xs)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.small + 2, style: .continuous)
+                    .fill(fill)
+            )
+            .padding(.horizontal, Theme.Spacing.xs)
+            .padding(.vertical, 1)
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+    }
+}
+
+extension View {
+    func listRowSelection(_ isSelected: Bool) -> some View {
+        modifier(ListRowSelection(isSelected: isSelected))
+    }
+}
+
+// MARK: - Шапка списка
+
+struct ListHeader<Buttons: View>: View {
+    let title: LocalizedStringKey
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Text(title)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Theme.Palette.textSecondary)
+            Spacer(minLength: 0)
+            buttons
+        }
+        // Высота и верхний отступ — как у первой строки сайдбара
+        .frame(height: 32)
+        .padding(.leading, Theme.Spacing.m)
+        .padding(.trailing, Theme.Spacing.s - 2)
+        .padding(.top, Theme.Spacing.xs)
+        .padding(.bottom, Theme.Spacing.xxs)
+    }
+}
+
+struct ListHeaderButton: View {
+    let icon: String
+    var isActive: Bool = false
+    var foreground: Color = Theme.Palette.textSecondary
+    let help: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            GlassToolbarIcon(icon, isActive: isActive, size: 28, iconSize: 13,
+                             foreground: foreground, glass: false)
+        }
+        .buttonStyle(PressButtonStyle())
+        .help(help)
+        .accessibilityLabel(Text(help))
+    }
+}
+
 // MARK: - Список документов (главы, сцены): строка
 
 /// Номер, название и объём; справа — статус (если не черновик) и цветная метка.
@@ -160,13 +235,6 @@ struct DocumentListRow: View {
 
     /// nil — ещё не посчитано. Считаем в фоне и с паузой, а не на каждую букву.
     @State private var words: Int? = nil
-    @State private var isHovered = false
-
-    private var fill: Color {
-        if isSelected { return Theme.Palette.accent.opacity(0.14) }
-        if isHovered  { return Theme.Palette.textPrimary.opacity(0.05) }
-        return .clear
-    }
 
     /// Пока не посчитано — пустая строка той же высоты, чтобы список не прыгал.
     private var volume: Text {
@@ -208,19 +276,9 @@ struct DocumentListRow: View {
                         .frame(width: 10, height: 10)
                 }
             }
-            .padding(.horizontal, Theme.Spacing.xs)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.small + 2, style: .continuous)
-                    .fill(fill)
-            )
-            .padding(.horizontal, Theme.Spacing.xs)
-            .padding(.vertical, 1)
-            .contentShape(Rectangle())
+            .listRowSelection(isSelected)
         }
         .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
         .task(id: revision) {
             if words != nil {
                 try? await Task.sleep(for: .milliseconds(800))
@@ -253,48 +311,26 @@ struct DocumentListHeader<Form: View>: View {
     @State private var showFilter = false
 
     var body: some View {
-        HStack(spacing: 2) {
-            Text(title)
-                .font(.callout.weight(.medium))
-                .foregroundStyle(Theme.Palette.textSecondary)
-            Spacer(minLength: 0)
-
-            button("tag", isActive: showLabels, help: "Цветные метки") {
+        ListHeader(title: title) {
+            ListHeaderButton(icon: "tag", isActive: showLabels, help: "Цветные метки") {
                 showLabels.toggle()
             }
 
-            button("line.3.horizontal.decrease", isActive: !statusesRaw.isEmpty || !colorsRaw.isEmpty, help: "Фильтр") {
+            ListHeaderButton(icon: "line.3.horizontal.decrease",
+                             isActive: !statusesRaw.isEmpty || !colorsRaw.isEmpty, help: "Фильтр") {
                 showFilter = true
             }
             .popover(isPresented: $showFilter, arrowEdge: .bottom) {
                 ChapterFilterPopover()
             }
 
-            button("plus", foreground: Theme.Palette.accent, help: addHelp) {
+            ListHeaderButton(icon: "plus", foreground: Theme.Palette.accent, help: addHelp) {
                 isAdding = true
             }
             .popover(isPresented: $isAdding, arrowEdge: .bottom) {
                 form
             }
         }
-        // Высота и верхний отступ — как у первой строки сайдбара
-        .frame(height: 32)
-        .padding(.leading, Theme.Spacing.m)
-        .padding(.trailing, Theme.Spacing.s - 2)
-        .padding(.top, Theme.Spacing.xs)
-        .padding(.bottom, Theme.Spacing.xxs)
-    }
-
-    private func button(_ icon: String, isActive: Bool = false,
-                        foreground: Color = Theme.Palette.textSecondary,
-                        help: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            GlassToolbarIcon(icon, isActive: isActive, size: 28, iconSize: 13,
-                             foreground: foreground, glass: false)
-        }
-        .buttonStyle(PressButtonStyle())
-        .help(help)
-        .accessibilityLabel(Text(help))
     }
 }
 

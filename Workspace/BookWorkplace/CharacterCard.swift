@@ -10,71 +10,71 @@ struct CharacterListView: View {
     @State private var isAddingCharacter = false
     @State private var newCharacterName = ""
 
+    /// Связь в SwiftData не хранит порядок, без сортировки список мог перемешаться.
+    private var sorted: [Character] {
+        (project.characters ?? []).sorted { $0.createdAt < $1.createdAt }
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                ForEach(project.characters ?? [], id: \.persistentModelID) { character in
-                    let isSelected = selectedCharacter?.persistentModelID == character.persistentModelID
-                    Button { selectedCharacter = character } label: {
-                        CharacterRowView(character: character, isSelected: isSelected)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7)
-                                    .fill(isSelected ? Color("AccentColor").opacity(0.12) : Color.clear)
-                            )
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                    }
-                    .buttonStyle(.plain)
+        VStack(spacing: 0) {
+            ListHeader(title: "Персонажи") {
+                ListHeaderButton(icon: "plus", foreground: Theme.Palette.accent, help: "Новый персонаж") {
+                    isAddingCharacter = true
+                }
+                .popover(isPresented: $isAddingCharacter, arrowEdge: .bottom) {
+                    newCharacterForm
                 }
             }
-        }
-        .background(Color("PrimaryAccent"))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { isAddingCharacter = true } label: {
-                    GlassToolbarIcon("plus")
-                }
-                .buttonStyle(PressButtonStyle())
-                .help("Новый персонаж")
-                .popover(isPresented: $isAddingCharacter) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("Новый персонаж")
-                            .font(.headline)
-                            .foregroundStyle(Color("PrimaryText"))
-                        TextField("Имя персонажа", text: $newCharacterName)
-                            .textFieldStyle(.plain)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .frame(width: 220)
-                            .glassEffect(in: .rect(cornerRadius: 8))
-                            .onSubmit {
-                                if !newCharacterName.trimmingCharacters(in: .whitespaces).isEmpty {
-                                    addCharacter(); isAddingCharacter = false
-                                }
-                            }
-                        HStack {
-                            Button("Отмена") { newCharacterName = ""; isAddingCharacter = false }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(Color("SecondaryText"))
-                            Spacer()
-                            Button("Создать") { addCharacter(); isAddingCharacter = false }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(newCharacterName.trimmingCharacters(in: .whitespaces).isEmpty)
+
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(sorted, id: \.persistentModelID) { character in
+                        let isSelected = selectedCharacter?.persistentModelID == character.persistentModelID
+                        Button { selectedCharacter = character } label: {
+                            CharacterRowView(character: character, isSelected: isSelected)
+                                .listRowSelection(isSelected)
                         }
+                        .buttonStyle(.plain)
                     }
-                    .padding(18)
+                }
+                .padding(.bottom, Theme.Spacing.xs)
+            }
+            .overlay {
+                if (project.characters ?? []).isEmpty {
+                    EmptyStateView(icon: "person.2.slash", title: "Персонажей пока нет", hint: "Нажмите «+» чтобы добавить первого")
                 }
             }
-            .sharedBackgroundVisibility(.hidden)
         }
-        .overlay {
-            if (project.characters ?? []).isEmpty {
-                EmptyStateView(icon: "person.2.slash", title: "Персонажей пока нет", hint: "Нажмите «+» чтобы добавить первого")
+        .background(Theme.Palette.background)
+    }
+
+    private var newCharacterForm: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Новый персонаж")
+                .font(.headline)
+                .foregroundStyle(Color("PrimaryText"))
+            TextField("Имя персонажа", text: $newCharacterName)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .frame(width: 220)
+                .glassEffect(in: .rect(cornerRadius: 8))
+                .onSubmit {
+                    if !newCharacterName.trimmingCharacters(in: .whitespaces).isEmpty {
+                        addCharacter(); isAddingCharacter = false
+                    }
+                }
+            HStack {
+                Button("Отмена") { newCharacterName = ""; isAddingCharacter = false }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color("SecondaryText"))
+                Spacer()
+                Button("Создать") { addCharacter(); isAddingCharacter = false }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newCharacterName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
+        .padding(18)
     }
 
     private func addCharacter() {
@@ -96,36 +96,38 @@ struct CharacterRowView: View {
     var isSelected: Bool = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(Color("AccentColor").opacity(0.15))
-                    .frame(width: 36, height: 36)
-
-                if let data = character.photoData, let img = PlatformImage(data: data) {
-                    Image(platformImage: img)
+        HStack(spacing: Theme.Spacing.s - 2) {
+            Group {
+                if let data = character.photoData, let image = PlatformImage(data: data) {
+                    Image(platformImage: image)
                         .resizable()
                         .scaledToFill()
-                        .frame(width: 36, height: 36)
-                        .clipShape(Circle())
                 } else {
-                    Text(character.name.prefix(1))
-                        .font(.system(.body, design: .rounded, weight: .semibold))
-                        .foregroundStyle(Color("AccentColor"))
+                    // Золотой — только у открытого персонажа
+                    ZStack {
+                        isSelected ? Theme.Palette.accent.opacity(0.2) : Theme.Palette.textPrimary.opacity(0.08)
+                        Text(character.name.prefix(1).uppercased())
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textSecondary)
+                    }
                 }
             }
+            .frame(width: 32, height: 32)
+            .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(character.name)
                     .font(.body)
-                    .foregroundStyle(isSelected ? Color("AccentColor") : Color("PrimaryText"))
+                    .foregroundStyle(isSelected ? Theme.Palette.accent : Theme.Palette.textPrimary)
                 if !character.role.isEmpty {
                     Text(character.role)
                         .font(.caption)
-                        .foregroundStyle(Color("SecondaryText"))
+                        .foregroundStyle(Theme.Palette.textSecondary)
                 }
             }
+            .lineLimit(1)
         }
+        .help(Text(verbatim: character.role))
     }
 }
 
@@ -134,121 +136,32 @@ struct CharacterRowView: View {
 struct CharacterCardView: View {
     @Bindable var character: Character
     var onChapterTap: (Chapter) -> Void = { _ in }
+    /// Вызывается до удаления, чтобы карточка не осталась открытой на удалённом персонаже.
+    var onDelete: () -> Void = { }
     @Environment(\.modelContext) private var modelContext
 
     @State private var showDeleteAlert = false
     @State private var photoItem: PhotosPickerItem? = nil
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+        ProfilePage {
+            header
 
-                // ── Шапка ──────────────────────────────────────────
-                ZStack(alignment: .bottomLeading) {
-                    LinearGradient(
-                        colors: [Color("AccentColor").opacity(0.25), Color("PrimaryAccent")],
-                        startPoint: .topTrailing,
-                        endPoint: .bottomLeading
-                    )
-                    .frame(height: 190)
+            ProfileTextSection(title: "Роль в сюжете", text: $character.plotRole,
+                               placeholder: "Какую функцию выполняет в истории...")
+            ProfileTextSection(title: "Внешность", text: $character.appearance,
+                               placeholder: "Опишите внешность персонажа...")
+            ProfileTextSection(title: "Биография", text: $character.biography,
+                               placeholder: "История жизни, ключевые события...")
+            ProfileTextSection(title: "Способности", text: $character.abilities,
+                               placeholder: "Магия, навыки, таланты...")
 
-                    HStack(alignment: .bottom, spacing: 16) {
-                        PhotosPicker(selection: $photoItem, matching: .images) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 14)
-                                    .fill(Color("AccentColor").opacity(0.2))
-                                    .frame(width: 140, height: 140)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 14)
-                                            .stroke(Color("AccentColor").opacity(0.35), lineWidth: 1.5)
-                                    )
+            Rectangle().fill(Theme.Palette.border).frame(height: 1)
 
-                                if let data = character.photoData, let img = PlatformImage(data: data) {
-                                    Image(platformImage: img)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 140, height: 140)
-                                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                                } else {
-                                    VStack(spacing: 6) {
-                                        Image(systemName: "person.fill")
-                                            .font(.system(size: 30))
-                                            .foregroundStyle(Color("AccentColor").opacity(0.7))
-                                        Text("Добавить фото")
-                                            .font(.caption2)
-                                            .foregroundStyle(Color("AccentColor").opacity(0.5))
-                                    }
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            TextField("Имя персонажа", text: $character.name)
-                                .font(.system(.title2, design: .serif, weight: .semibold))
-                                .textFieldStyle(.plain)
-
-                            TextField("Роль (главный герой, злодей...)", text: $character.role)
-                                .font(.subheadline)
-                                .textFieldStyle(.plain)
-                                .foregroundStyle(Color("SecondaryText"))
-                        }
-                    }
-                    .padding(.horizontal, 40)
-                    .padding(.bottom, 34)
-                }
-
-                // ── Секции ─────────────────────────────────────────
-                VStack(alignment: .leading, spacing: 24) {
-
-                    CardSection(icon: "calendar", title: "Возраст") {
-                        AgeField(age: $character.age)
-                    }
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    CardSection(icon: "eye", title: "Внешность") {
-                        GrowingTextEditor(text: $character.appearance,
-                                          placeholder: "Опишите внешность персонажа...")
-                    }
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    CardSection(icon: "book.closed", title: "Биография") {
-                        GrowingTextEditor(text: $character.biography,
-                                          placeholder: "История жизни, ключевые события...")
-                    }
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    CardSection(icon: "bolt", title: "Способности") {
-                        GrowingTextEditor(text: $character.abilities,
-                                          placeholder: "Магия, навыки, таланты...")
-                    }
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    CharacterLocationsSection(character: character)
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    CardSection(icon: "theatermasks", title: "Роль в сюжете") {
-                        GrowingTextEditor(text: $character.plotRole,
-                                          placeholder: "Какую функцию выполняет в истории...")
-                    }
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    ChapterAppearancesSection(character: character, onChapterTap: onChapterTap)
-
-                    Rectangle().fill(Color("Border")).frame(height: 0.5)
-
-                    CharacterTimelineSection(character: character)
-                }
-                .padding(24)
-            }
+            ChapterAppearancesSection(character: character, onChapterTap: onChapterTap)
+            CharacterLocationsSection(character: character)
+            CharacterTimelineSection(character: character)
         }
-        .background(Color("PrimaryAccent"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -280,7 +193,8 @@ struct CharacterCardView: View {
                 } label: {
                     GlassToolbarIcon("ellipsis")
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(PressButtonStyle())
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help("Ещё")
@@ -302,7 +216,35 @@ struct CharacterCardView: View {
         }
     }
 
+    private var header: some View {
+        HStack(spacing: Theme.Spacing.l - Theme.Spacing.xxs) {
+            ProfilePhoto(photoData: character.photoData, name: character.name, selection: $photoItem)
+
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("Имя персонажа", text: $character.name)
+                    .font(.custom("Georgia", size: 28))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+
+                TextField("Роль (главный герой, злодей...)", text: $character.role)
+                    .font(.body)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+
+                HStack(spacing: 6) {
+                    Text("Возраст")
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                    AgeField(age: $character.age)
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .frame(width: 90)
+                }
+                .font(.body)
+            }
+            .textFieldStyle(.plain)
+        }
+        .padding(.bottom, Theme.Spacing.xxs)
+    }
+
     private func deleteCharacter() {
+        onDelete()
         let trash = TrashItem(
             type: .character,
             projectTitle: character.project?.title ?? "",
@@ -355,6 +297,10 @@ struct AgeField: View {
             .textFieldStyle(.plain)
             .onAppear { text = age.map { String($0) } ?? "" }
             .onChange(of: text) { _, new in age = Int(new) }
+            // Возраст сменился не из этого поля (открыт другой персонаж, пришла синхронизация)
+            .onChange(of: age) { _, new in
+                if Int(text) != new { text = new.map { String($0) } ?? "" }
+            }
     }
 }
 
@@ -377,63 +323,27 @@ struct CharacterLocationsSection: View {
     }
 
     var body: some View {
-        CardSection(icon: "mappin.and.ellipse", title: "Локации") {
-            VStack(alignment: .leading, spacing: 8) {
-                if (character.worldLocations ?? []).isEmpty {
-                    Text("Локаций не добавлено")
-                        .font(.subheadline)
-                        .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                        .padding(.vertical, 4)
-                } else {
-                    ForEach(character.worldLocations ?? [], id: \.id) { location in
-                        HStack(spacing: 10) {
-                            Image(systemName: "mappin.and.ellipse")
-                                .foregroundStyle(Color("AccentColor").opacity(0.7))
-                                .frame(width: 16)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(location.name.isEmpty ? "Без названия" : location.name)
-                                    .font(.subheadline)
-                                    .foregroundStyle(Color("PrimaryText"))
-                                if !location.type.isEmpty {
-                                    Text(location.type)
-                                        .font(.caption)
-                                        .foregroundStyle(Color("SecondaryText"))
-                                }
-                            }
-                            Spacer()
-                            Button {
-                                character.worldLocations?.removeAll { $0.id == location.id }
-                                location.characters?.removeAll { $0.id == character.id }
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(Color("SecondaryText"))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 10)
-                        .background(Color("AccentColor").opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-                    }
-                }
+        let linked = (character.worldLocations ?? [])
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 
-                Button {
-                    showPicker = true
-                } label: {
-                    Label(title: { Text("Добавить локацию") }, icon: { Image(systemName: "plus.circle") })
-                        .font(.subheadline)
-                        .foregroundStyle(Color("AccentColor"))
-                }
-                .buttonStyle(.plain)
-                .disabled(availableLocations.isEmpty)
-                .popover(isPresented: $showPicker, arrowEdge: .bottom) {
-                    LocationPickerPopover(locations: availableLocations) { location in
-                        character.worldLocations = (character.worldLocations ?? []) + [location]
-                        if !(location.characters ?? []).contains(where: { $0.id == character.id }) {
-                            location.characters = (location.characters ?? []) + [character]
-                        }
-                        showPicker = false
+        ProfileLinksSection(title: "Локации", addHelp: "Добавить локацию",
+                            canAdd: !availableLocations.isEmpty, isPicking: $showPicker,
+                            emptyText: linked.isEmpty ? "Локаций не добавлено" : nil) {
+            FlowLayout {
+                ForEach(linked, id: \.id) { location in
+                    LinkChip(title: location.name, hint: location.type) {
+                        character.worldLocations?.removeAll { $0.id == location.id }
+                        location.characters?.removeAll { $0.id == character.id }
                     }
                 }
+            }
+        } picker: {
+            LocationPickerPopover(locations: availableLocations) { location in
+                character.worldLocations = (character.worldLocations ?? []) + [location]
+                if !(location.characters ?? []).contains(where: { $0.id == character.id }) {
+                    location.characters = (location.characters ?? []) + [character]
+                }
+                showPicker = false
             }
         }
     }
@@ -448,14 +358,16 @@ struct CharacterTimelineSection: View {
 
     private var project: WritingProject? { character.project }
 
-    /// Узлы всех треков, где участвует этот персонаж
-    private var linkedNodes: [(track: TimelineTrack, node: TimelineNode)] {
-        guard let project else { return [] }
-        return (project.timelineTracks ?? []).flatMap { track in
-            track.nodes
-                .filter { $0.characterIDs.contains(character.id) }
-                .map { (track, $0) }
-        }
+    /// События с этим персонажем: линии по порядку, внутри линии — по времени
+    private var linkedTracks: [(track: TimelineTrack, nodes: [TimelineNode])] {
+        (project?.timelineTracks ?? [])
+            .sorted { $0.orderIndex < $1.orderIndex }
+            .compactMap { track in
+                let nodes = track.nodes
+                    .filter { $0.characterIDs.contains(character.id) }
+                    .sorted { $0.x < $1.x }
+                return nodes.isEmpty ? nil : (track, nodes)
+            }
     }
 
     /// Узлы всех треков, где персонаж ещё не участвует
@@ -469,59 +381,32 @@ struct CharacterTimelineSection: View {
     }
 
     var body: some View {
-        CardSection(icon: "calendar.day.timeline.left", title: "Таймлайн") {
-            VStack(alignment: .leading, spacing: 8) {
-                if linkedNodes.isEmpty {
-                    Text("Событий не добавлено")
-                        .font(.subheadline)
-                        .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                        .padding(.vertical, 4)
-                } else {
-                    ForEach(linkedNodes, id: \.node.id) { item in
-                        HStack(spacing: 10) {
-                            Image(systemName: item.node.eventType == .range
-                                  ? "arrow.left.and.right"
-                                  : "smallcircle.filled.circle")
-                                .foregroundStyle(Color("AccentColor").opacity(0.8))
-                                .frame(width: 16)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.node.title.isEmpty ? "Без названия" : item.node.title)
-                                    .font(.subheadline)
-                                    .foregroundStyle(Color("PrimaryText"))
-                                Text(item.track.title.isEmpty ? "Без названия" : item.track.title)
-                                    .font(.caption)
-                                    .foregroundStyle(Color("SecondaryText"))
-                            }
-                            Spacer()
-                            Button {
-                                unlinkNode(trackID: item.track.id, nodeID: item.node.id)
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(Color("SecondaryText"))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 10)
-                        .background(Color("AccentColor").opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-                    }
-                }
+        let tracks = linkedTracks
 
-                Button {
-                    showPicker = true
-                } label: {
-                    Label(title: { Text("Добавить событие") }, icon: { Image(systemName: "plus.circle") })
-                        .font(.subheadline)
-                        .foregroundStyle(Color("AccentColor"))
-                }
-                .buttonStyle(.plain)
-                .disabled(availableNodes.isEmpty)
-                .popover(isPresented: $showPicker, arrowEdge: .bottom) {
-                    CharacterTimelineNodePickerPopover(items: availableNodes) { track, node in
-                        linkNode(trackID: track.id, nodeID: node.id)
-                        showPicker = false
+        ProfileLinksSection(title: "События", addHelp: "Добавить событие",
+                            canAdd: !availableNodes.isEmpty, isPicking: $showPicker,
+                            emptyText: tracks.isEmpty ? "Событий не добавлено" : nil) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s - 2) {
+                ForEach(tracks, id: \.track.id) { item in
+                    VStack(alignment: .leading, spacing: 5) {
+                        (item.track.title.isEmpty ? Text("Без названия") : Text(verbatim: item.track.title))
+                            .font(.caption)
+                            .foregroundStyle(Theme.Palette.textSecondary)
+                        FlowLayout {
+                            ForEach(item.nodes) { node in
+                                LinkChip(icon: node.eventType == .range ? "arrow.left.and.right" : nil,
+                                         title: node.title, hint: node.note) {
+                                    unlinkNode(trackID: item.track.id, nodeID: node.id)
+                                }
+                            }
+                        }
                     }
                 }
+            }
+        } picker: {
+            CharacterTimelineNodePickerPopover(items: availableNodes) { track, node in
+                linkNode(trackID: track.id, nodeID: node.id)
+                showPicker = false
             }
         }
     }
@@ -598,26 +483,38 @@ private struct CharacterTimelineNodePickerPopover: View {
     }
 }
 
+/// TextEditor сам не подстраивается под текст: в прокрутке он остаётся минимальной высоты,
+/// и длинный текст обрезается. Высоту задаёт невидимая копия того же текста.
 struct GrowingTextEditor: View {
     @Binding var text: String
     var placeholder: LocalizedStringKey
+    var minHeight: CGFloat = 80
+    var font: Font = .system(.body, design: .serif)
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            if text.isEmpty {
-                Text(placeholder)
-                    .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                    .padding(.top, 4)
-                    .padding(.leading, 4)
+        Text(verbatim: text.isEmpty ? " " : text)
+            .padding(.horizontal, 5)   // отступ строки внутри TextEditor
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+            .hidden()
+            .accessibilityHidden(true)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(placeholder)
+                        .foregroundStyle(Theme.Palette.textSecondary.opacity(0.6))
+                        .padding(.leading, 5)
+                        .allowsHitTesting(false)
+                }
             }
-            TextEditor(text: $text)
-                .scrollDisabled(true)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 80)
-        }
-        .font(.system(.body, design: .serif))
+            .overlay {
+                TextEditor(text: $text)
+                    .scrollDisabled(true)
+                    .scrollContentBackground(.hidden)
+            }
+            .font(font)
     }
 }
+
 // MARK: - Trash Snapshot
 
 private func characterSnapshot(_ c: Character) -> String {

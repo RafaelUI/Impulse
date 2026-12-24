@@ -202,10 +202,17 @@ struct BookWorkspace: View {
         switch selectedModule {
         case .characters:
             if let character = selectedCharacter {
-                CharacterCardView(character: character) { chapter in
-                    selectedChapter = chapter
-                    selectedModule = .manuscript
-                }
+                CharacterCardView(
+                    character: character,
+                    onChapterTap: { chapter in
+                        selectedChapter = chapter
+                        selectedModule = .manuscript
+                    },
+                    onDelete: { selectedCharacter = nil }
+                )
+                // Новая карточка для каждого персонажа: иначе поля и выбор фото
+                // оставались от предыдущего
+                .id(character.persistentModelID)
             } else if (project.characters ?? []).isEmpty {
                 Theme.Palette.background
             } else {
@@ -228,6 +235,7 @@ struct BookWorkspace: View {
                         set: { locationTabs[location.id] = $0 }
                     )
                 )
+                .id(location.persistentModelID)
             } else if (project.worldBuilding?.locations ?? []).isEmpty {
                 Theme.Palette.background
             } else {

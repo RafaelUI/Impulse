@@ -5,111 +5,41 @@ import UniformTypeIdentifiers
 // MARK: - Chapter Appearances Section
 
 struct ChapterAppearancesSection: View {
-       @State private var searchText: String = ""
     @Bindable var character: Character
     var onChapterTap: (Chapter) -> Void = { _ in }
     @State private var showChapterPicker = false
 
-    var project: WritingProject? { character.project }
-
-    var availableChapters: [Chapter] {
-        let linked = Set((character.appearsInChapters ?? []).map { $0.id })
-        return (project?.chapters ?? [])
-            .filter { !linked.contains($0.id) }
-            .sorted { $0.orderIndex < $1.orderIndex }
+    /// Все главы книги по порядку — отсюда же берутся номера.
+    private var ordered: [Chapter] {
+        (character.project?.chapters ?? []).sorted { $0.orderIndex < $1.orderIndex }
     }
 
     var body: some View {
-        CardSection(icon: "text.book.closed", title: "Появления в главах") {
-            VStack(alignment: .leading, spacing: 8) {
+        let ids = Set((character.appearsInChapters ?? []).map(\.id))
+        let chapters = ordered
+        let linked = chapters.enumerated().filter { ids.contains($0.element.id) }
+        let available = chapters.filter { !ids.contains($0.id) }
 
-                if (character.appearsInChapters ?? []).isEmpty {
-                    Text("Ни одной главы не добавлено")
-                        .font(.subheadline)
-                        .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                        .padding(.vertical, 4)
-                } else {
-                    ForEach(
-                        (character.appearsInChapters ?? []).sorted { $0.orderIndex < $1.orderIndex },
-                        id: \.id
-                    ) { chapter in
-                        ChapterLinkRow(
-                            chapter: chapter,
-                            onTap: { onChapterTap(chapter) },
-                            onRemove: {
-                                character.appearsInChapters?.removeAll { $0.id == chapter.id }
-                                chapter.characters?.removeAll { $0.id == character.id }
-                            }
-                        )
+        ProfileLinksSection(title: "Главы", addHelp: "Добавить главу",
+                            canAdd: !available.isEmpty, isPicking: $showChapterPicker,
+                            emptyText: linked.isEmpty ? "Ни одной главы не добавлено" : nil) {
+            FlowLayout {
+                ForEach(linked, id: \.element.id) { index, chapter in
+                    LinkChip(number: index + 1, title: chapter.title, onOpen: { onChapterTap(chapter) }) {
+                        character.appearsInChapters?.removeAll { $0.id == chapter.id }
+                        chapter.characters?.removeAll { $0.id == character.id }
                     }
                 }
-
-                Button {
-                    showChapterPicker = true
-                } label: {
-                    Label(title: { Text("Добавить главу") }, icon: { Image(systemName: "plus.circle") })
-                        .font(.subheadline)
-                        .foregroundStyle(Color("AccentColor"))
+            }
+        } picker: {
+            ChapterPickerPopover(chapters: available) { chapter in
+                character.appearsInChapters = (character.appearsInChapters ?? []) + [chapter]
+                if !(chapter.characters ?? []).contains(where: { $0.id == character.id }) {
+                    chapter.characters = (chapter.characters ?? []) + [character]
                 }
-                .buttonStyle(.plain)
-                .disabled(availableChapters.isEmpty)
-                .popover(isPresented: $showChapterPicker, arrowEdge: .bottom) {
-                    ChapterPickerPopover(
-                        chapters: availableChapters,
-                        onSelect: { chapter in
-                            character.appearsInChapters = (character.appearsInChapters ?? []) + [chapter]
-                            if !(chapter.characters ?? []).contains(where: { $0.id == character.id }) {
-                                chapter.characters = (chapter.characters ?? []) + [character]
-                            }
-                            showChapterPicker = false
-                        }
-                    )
-                }
+                showChapterPicker = false
             }
         }
-    }
-}
-
-struct ChapterLinkRow: View {
-    var chapter: Chapter
-    var onTap: () -> Void = { }
-    var onRemove: () -> Void
-
-    var body: some View {
-        Button { onTap() } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "doc.text")
-                    .foregroundStyle(Color("AccentColor").opacity(0.7))
-                    .frame(width: 16)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(chapter.title.isEmpty ? "Без названия" : chapter.title)
-                        .font(.subheadline)
-                        .foregroundStyle(Color("PrimaryText"))
-                    HStack(spacing: 4) {
-                        Image(systemName: chapter.status.icon)
-                            .font(.caption2)
-                        Text(LocalizedStringKey(chapter.status.rawValue))
-                            .font(.caption)
-                    }
-                    .foregroundStyle(chapter.status.color)
-                }
-
-                Spacer()
-
-                Button {
-                    onRemove()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Color("SecondaryText"))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 10)
-            .background(Color("AccentColor").opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
     }
 }
 
