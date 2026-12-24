@@ -106,6 +106,7 @@ struct CharacterRowView: View {
 struct CharacterCardView: View {
     @Bindable var character: Character
     var onChapterTap: (Chapter) -> Void = { _ in }
+    var onOpenWorld: (WorldPage) -> Void = { _ in }
     /// Вызывается до удаления, чтобы карточка не осталась открытой на удалённом персонаже.
     var onDelete: () -> Void = { }
     @Environment(\.modelContext) private var modelContext
@@ -129,7 +130,11 @@ struct CharacterCardView: View {
             Rectangle().fill(Theme.Palette.border).frame(height: 1)
 
             ChapterAppearancesSection(character: character, onChapterTap: onChapterTap)
-            CharacterLocationsSection(character: character)
+            CharacterLocationsSection(character: character, onOpen: onOpenWorld)
+            // Не у каждой книги есть организации — пустой раздел не показываем
+            if let world = character.project?.worldBuilding, !(world.structures ?? []).isEmpty {
+                OrganizationLinksSection(world: world, ids: \.characterIDs, id: character.id, onOpen: onOpenWorld)
+            }
             CharacterTimelineSection(character: character)
         }
         .toolbar {
@@ -278,6 +283,7 @@ struct AgeField: View {
 
 struct CharacterLocationsSection: View {
     @Bindable var character: Character
+    var onOpen: (WorldPage) -> Void = { _ in }
     @State private var showPicker = false
 
     private var project: WritingProject? { character.project }
@@ -301,7 +307,7 @@ struct CharacterLocationsSection: View {
                             emptyText: linked.isEmpty ? "Локаций не добавлено" : nil) {
             FlowLayout {
                 ForEach(linked, id: \.id) { location in
-                    LinkChip(title: location.name, hint: location.type) {
+                    LinkChip(title: location.name, hint: location.type, onOpen: { onOpen(.location(location)) }) {
                         character.worldLocations?.removeAll { $0.id == location.id }
                         location.characters?.removeAll { $0.id == character.id }
                     }

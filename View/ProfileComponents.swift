@@ -70,6 +70,8 @@ struct PersonRow: View {
 struct ProfilePhoto: View {
     let photoData: Data?
     let name: String
+    /// Значок вместо первой буквы — для мест и вещей.
+    var icon: String? = nil
     @Binding var selection: PhotosPickerItem?
     var size: CGFloat = 96
 
@@ -89,9 +91,16 @@ struct ProfilePhoto: View {
                         .frame(width: size, height: size)
                 } else {
                     Theme.Palette.accent.opacity(0.14)
-                    Text(name.prefix(1).uppercased())
-                        .font(.custom("Georgia", size: size * 0.4))
-                        .foregroundStyle(Theme.Palette.accent)
+                    Group {
+                        if let icon {
+                            Image(systemName: icon)
+                                .font(.system(size: size * 0.34, weight: .light))
+                        } else {
+                            Text(name.prefix(1).uppercased())
+                                .font(.custom("Georgia", size: size * 0.4))
+                        }
+                    }
+                    .foregroundStyle(Theme.Palette.accent)
                 }
                 if isHovered {
                     Color.black.opacity(0.45)
@@ -177,7 +186,8 @@ struct LinkChip: View {
     let title: String
     var hint: String = ""
     var onOpen: (() -> Void)? = nil
-    let onRemove: () -> Void
+    /// nil — метка только открывает запись.
+    let onRemove: (() -> Void)?
 
     @State private var isHovered = false
 
@@ -194,7 +204,7 @@ struct LinkChip: View {
             }
         }
         .overlay(alignment: .trailing) {
-            if isHovered {
+            if isHovered, let onRemove {
                 Button(action: onRemove) {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.semibold))
@@ -211,7 +221,9 @@ struct LinkChip: View {
         }
         .onHover { isHovered = $0 }
         .help(Text(verbatim: hint))
-        .contextMenu { Button("Убрать", action: onRemove) }
+        .contextMenu {
+            if let onRemove { Button("Убрать", action: onRemove) }
+        }
     }
 
     private var label: some View {
@@ -236,6 +248,138 @@ struct LinkChip: View {
         .background(Theme.Palette.surface, in: shape)
         .overlay(shape.strokeBorder(isHovered ? Theme.Palette.accent.opacity(0.4) : Theme.Palette.border, lineWidth: 1))
         .contentShape(shape)
+    }
+}
+
+// MARK: Выбор связи
+
+struct LinkOption: Identifiable {
+    let id: UUID
+    let title: String
+    let detail: String
+}
+
+/// Список того, что можно связать. Один на все виды: места, персонажи, главы, события.
+struct LinkPicker: View {
+    let title: LocalizedStringKey
+    let options: [LinkOption]
+    let onSelect: (UUID) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(Theme.Palette.textPrimary)
+                .padding(.horizontal, Theme.Spacing.m)
+                .padding(.top, 14)
+                .padding(.bottom, Theme.Spacing.xs)
+
+            Divider()
+
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(options) { option in
+                        Button { onSelect(option.id) } label: {
+                            HStack(spacing: Theme.Spacing.s) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    (option.title.isEmpty ? Text("Без названия") : Text(verbatim: option.title))
+                                        .font(.body)
+                                        .foregroundStyle(Theme.Palette.textPrimary)
+                                    if !option.detail.isEmpty {
+                                        Text(verbatim: option.detail)
+                                            .font(.caption)
+                                            .foregroundStyle(Theme.Palette.textSecondary)
+                                    }
+                                }
+                                .lineLimit(1)
+                                Spacer(minLength: 0)
+                                Image(systemName: "plus")
+                                    .foregroundStyle(Theme.Palette.accent)
+                            }
+                            .listRowSelection(false)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, Theme.Spacing.xs)
+            }
+            .frame(height: min(CGFloat(options.count) * 46 + 16, 300))
+        }
+        .frame(width: 280)
+        .background(Theme.Palette.background)
+    }
+}
+
+// MARK: Меню карточки «…»
+
+private struct ProfileMenu: ViewModifier {
+    let photo: Binding<Data?>?
+    let removePhotoTitle: LocalizedStringKey
+    let deleteTitle: LocalizedStringKey?
+    let deleteQuestion: LocalizedStringKey
+    let onDelete: () -> Void
+
+    @State private var photoItem: PhotosPickerItem? = nil
+    @State private var isConfirming = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        if let photo {
+                            PhotosPicker(selection: $photoItem, matching: .images) {
+                                Label("Выбрать из Фото", systemImage: "photo.on.rectangle")
+                            }
+                            Button { ImageFile.open { photo.wrappedValue = $0 } } label: {
+                                Label("Выбрать файл...", systemImage: "folder")
+                            }
+                            if photo.wrappedValue != nil {
+                                Button(role: .destructive) { photo.wrappedValue = nil } label: {
+                                    Label(removePhotoTitle, systemImage: "photo.badge.minus")
+                                }
+                            }
+                        }
+                        if let deleteTitle {
+                            if photo != nil { Divider() }
+                            Button(role: .destructive) { isConfirming = true } label: {
+                                Label(deleteTitle, systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        GlassToolbarIcon("ellipsis")
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(PressButtonStyle())
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Ещё")
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+            .alert(deleteQuestion, isPresented: $isConfirming) {
+                Button("Удалить", role: .destructive, action: onDelete)
+                Button("Отмена", role: .cancel) { }
+            } message: {
+                Text("Это действие нельзя отменить.")
+            }
+            .onChange(of: photoItem) { _, item in
+                guard let item, let photo else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self) { photo.wrappedValue = data }
+                    photoItem = nil
+                }
+            }
+    }
+}
+
+extension View {
+    /// Кнопка «…» в тулбаре: смена картинки и удаление записи.
+    func profileMenu(photo: Binding<Data?>? = nil, removePhotoTitle: LocalizedStringKey = "Удалить фото",
+                     deleteTitle: LocalizedStringKey? = nil, deleteQuestion: LocalizedStringKey = "",
+                     onDelete: @escaping () -> Void = { }) -> some View {
+        modifier(ProfileMenu(photo: photo, removePhotoTitle: removePhotoTitle,
+                             deleteTitle: deleteTitle, deleteQuestion: deleteQuestion, onDelete: onDelete))
     }
 }
 

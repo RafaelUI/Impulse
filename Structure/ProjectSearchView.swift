@@ -47,6 +47,7 @@ struct ProjectSearchView: View {
     var onCharacterSelect: (Character) -> Void = { _ in }
     var onSceneSelect: (ScreenScene) -> Void = { _ in }
     var onScreenRoleSelect: (ScreenRole) -> Void = { _ in }
+    var onWorldSelect: (WorldPage) -> Void = { _ in }
 
     @ObservedObject private var service = EmbeddingService.shared
 
@@ -246,5 +247,6 @@ struct ProjectSearchView: View {
         if let character  = result.character  { onCharacterSelect(character) }
         if let scene      = result.scene      { onSceneSelect(scene) }
         if let screenRole = result.screenRole { onScreenRoleSelect(screenRole) }
+        if let page       = result.worldPage  { onWorldSelect(page) }
     }
 }

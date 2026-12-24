@@ -5691,7 +5691,6 @@
       }
     },
     "Артефакты" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7076,6 +7075,62 @@
         }
       }
     },
+    "Внутри" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enthält"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contains"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contient"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Внутри"
+          }
+        }
+      }
+    },
+    "Во что верят и почему это важно..." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woran man glaubt und warum es wichtig ist..."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What people believe and why it matters..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce en quoi on croit et pourquoi c’est important..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Во что верят и почему это важно..."
+          }
+        }
+      }
+    },
     "возможно" : {
       "localizations" : {
         "de" : {
@@ -7679,6 +7734,34 @@
         }
       }
     },
+    "Входит в" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teil von"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part of"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fait partie de"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Входит в"
+          }
+        }
+      }
+    },
     "Выберите главу" : {
       "localizations" : {
         "de" : {
@@ -7736,6 +7819,7 @@
       }
     },
     "Выберите надлокацию" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7759,6 +7843,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Выберите надлокацию"
+          }
+        }
+      }
+    },
+    "Выберите организацию" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organisation auswählen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an organization"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une organisation"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите организацию"
           }
         }
       }
@@ -7964,6 +8076,7 @@
       }
     },
     "Выбрать надлокацию" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9405,6 +9518,34 @@
         }
       }
     },
+    "Добавить карту" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karte hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a map"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une carte"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить карту"
+          }
+        }
+      }
+    },
     "Добавить концепт" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9491,6 +9632,7 @@
       }
     },
     "Добавить подлокацию" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10990,7 +11132,6 @@
       }
     },
     "Закон" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11014,6 +11155,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закон"
+          }
+        }
+      }
+    },
+    "Законы мира" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesetze der Welt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laws of the world"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lois du monde"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Законы мира"
           }
         }
       }
@@ -11161,6 +11330,34 @@
         }
       }
     },
+    "Заметки об организациях" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notizen zu Organisationen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes on organizations"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes sur les organisations"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметки об организациях"
+          }
+        }
+      }
+    },
     "Заметки об этом событии..." : {
       "localizations" : {
         "de" : {
@@ -11213,6 +11410,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Занимает на диске"
+          }
+        }
+      }
+    },
+    "Запись мира" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welteintrag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "World entry"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fiche du monde"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись мира"
           }
         }
       }
@@ -11418,6 +11644,34 @@
         }
       }
     },
+    "Идеи и культура" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ideen und Kultur"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ideas and culture"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idées et culture"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идеи и культура"
+          }
+        }
+      }
+    },
     "Идёт экспорт..." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11448,7 +11702,6 @@
       }
     },
     "Идея" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11477,6 +11730,7 @@
       }
     },
     "Иерархия" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12279,6 +12533,34 @@
         }
       }
     },
+    "Как работает" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie es funktioniert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How it works"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonctionnement"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как работает"
+          }
+        }
+      }
+    },
     "Какую функцию выполняет в истории..." : {
       "localizations" : {
         "de" : {
@@ -12308,7 +12590,6 @@
       }
     },
     "Карта мира" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12361,6 +12642,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Категория"
+          }
+        }
+      }
+    },
+    "Категория (обычай, религия, философия...)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kategorie (Brauch, Religion, Philosophie...)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category (custom, religion, philosophy...)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catégorie (coutume, religion, philosophie...)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Категория (обычай, религия, философия...)"
           }
         }
       }
@@ -13108,6 +13417,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Краткое описание"
+          }
+        }
+      }
+    },
+    "Кто и как может использовать..." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wer sie wie nutzen kann..."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who can use it and how..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qui peut l’utiliser et comment..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кто и как может использовать..."
           }
         }
       }
@@ -14553,6 +14890,7 @@
       }
     },
     "Надлокации" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14581,6 +14919,7 @@
       }
     },
     "Надлокация" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15576,6 +15915,7 @@
       }
     },
     "Не задана" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16146,6 +16486,7 @@
       }
     },
     "Нет подлокаций" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16575,6 +16916,34 @@
         }
       }
     },
+    "Ничего не добавлено" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts hinzugefügt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing added"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien d’ajouté"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ничего не добавлено"
+          }
+        }
+      }
+    },
     "Ничего не найдено" : {
       "localizations" : {
         "de" : {
@@ -16657,6 +17026,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новая дорожка"
+          }
+        }
+      }
+    },
+    "Новая запись" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Eintrag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New entry"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle fiche"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая запись"
           }
         }
       }
@@ -16918,6 +17315,34 @@
         }
       }
     },
+    "О чём этот мир, одним абзацем..." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worum es in dieser Welt geht, in einem Absatz..."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What this world is about, in one paragraph..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De quoi parle ce monde, en un paragraphe..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О чём этот мир, одним абзацем..."
+          }
+        }
+      }
+    },
     "Обзор" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -16943,6 +17368,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Обзор"
+          }
+        }
+      }
+    },
+    "Обзор мира" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weltübersicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "World overview"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vue d’ensemble du monde"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обзор мира"
           }
         }
       }
@@ -17145,6 +17598,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ограничение"
+          }
+        }
+      }
+    },
+    "Ограничения" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einschränkungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limitations"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limites"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ограничения"
           }
         }
       }
@@ -17493,7 +17974,6 @@
       }
     },
     "Организации" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17549,8 +18029,35 @@
         }
       }
     },
+    "Организаций не добавлено" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Organisationen hinzugefügt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No organizations added"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune organisation ajoutée"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Организаций не добавлено"
+          }
+        }
+      }
+    },
     "Организация" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17775,6 +18282,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Открыть в окне фокуса (⌘⇧F)"
+          }
+        }
+      }
+    },
+    "Откуда берётся и что даёт..." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woher sie kommt und was sie bewirkt..."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where it comes from and what it gives..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D’où elle vient et ce qu’elle apporte..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откуда берётся и что даёт..."
           }
         }
       }
@@ -19589,6 +20124,7 @@
       }
     },
     "Подлокации" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19617,6 +20153,7 @@
       }
     },
     "Подлокации не добавлены" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20509,6 +21046,34 @@
         }
       }
     },
+    "Последствия" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folgen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consequences"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conséquences"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последствия"
+          }
+        }
+      }
+    },
     "Постоянно" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -20714,6 +21279,7 @@
     },
     "Появления в сценах" : {
       "comment" : "Section title for scenes in which the role appears.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -20738,6 +21304,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Появления в сценах"
+          }
+        }
+      }
+    },
+    "Правила" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Règles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правила"
           }
         }
       }
@@ -22455,6 +23049,7 @@
     },
     "Роль не упоминается в таймлайне" : {
       "comment" : "A message displayed when a role is not found in the timeline.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -22960,6 +23555,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сетка"
+          }
+        }
+      }
+    },
+    "Сила или ресурс" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kraft oder Ressource"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Power or resource"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Force ou ressource"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сила или ресурс"
+          }
+        }
+      }
+    },
+    "Силы и ресурсы" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kräfte und Ressourcen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Powers and resources"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forces et ressources"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Силы и ресурсы"
           }
         }
       }
@@ -23867,6 +24518,7 @@
     },
     "События таймлайна" : {
       "comment" : "Title of a section that lists timeline events associated with a role.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "de" : {
@@ -25613,6 +26265,34 @@
         }
       }
     },
+    "Тип (власть, орден, предприятие...)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Typ (Behörde, Orden, Betrieb...)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type (authority, order, company...)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type (autorité, ordre, entreprise...)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тип (власть, орден, предприятие...)"
+          }
+        }
+      }
+    },
     "Тип (город, лес, планета...)" : {
       "comment" : "A label for the type of a location.",
       "isCommentAutoGenerated" : true,
@@ -26168,6 +26848,90 @@
         }
       }
     },
+    "Удалить запись" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eintrag löschen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete entry"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la fiche"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить запись"
+          }
+        }
+      }
+    },
+    "Удалить запись?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eintrag löschen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete entry?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la fiche ?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить запись?"
+          }
+        }
+      }
+    },
+    "Удалить карту" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karte entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove map"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la carte"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить карту"
+          }
+        }
+      }
+    },
     "Удалить локацию" : {
       "comment" : "A button that deletes a location.",
       "isCommentAutoGenerated" : true,
@@ -26656,6 +27420,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Установить"
+          }
+        }
+      }
+    },
+    "Устройство мира" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufbau der Welt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How the world works"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonctionnement du monde"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройство мира"
           }
         }
       }
@@ -27445,6 +28237,62 @@
         }
       }
     },
+    "Чего нельзя и чем придётся платить..." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was verboten ist und was es kostet..."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What is forbidden and what it costs..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui est interdit et ce que cela coûte..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чего нельзя и чем придётся платить..."
+          }
+        }
+      }
+    },
+    "Чем занимается и как устроена..." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was sie tut und wie sie aufgebaut ist..."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What it does and how it is organized..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qu’elle fait et comment elle est organisée..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чем занимается и как устроена..."
+          }
+        }
+      }
+    },
     "Черновик" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -27643,6 +28491,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Читаю книгу..."
+          }
+        }
+      }
+    },
+    "Что меняет в мире и в жизни героев..." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was es in der Welt und im Leben der Figuren verändert..."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What it changes in the world and in the characters’ lives..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qu’elle change dans le monde et la vie des personnages..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что меняет в мире и в жизни героев..."
+          }
+        }
+      }
+    },
+    "Что это за закон и как он проявляется..." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was das für ein Gesetz ist und wie es sich zeigt..."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What this law is and how it shows itself..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelle est cette loi et comment elle se manifeste..."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что это за закон и как он проявляется..."
           }
         }
       }

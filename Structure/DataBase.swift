@@ -235,6 +235,29 @@ final class WorldStructure {
     var details: String = ""
     var parentID: UUID? = nil       // Для иерархии структур
 
+    // Связи с персонажами и локациями: JSON [UUID]. Поля добавлены позже остальных,
+    // поэтому необязательные — старая база открывается без ручной миграции
+    var characterIDsData: Data? = nil
+    var locationIDsData: Data? = nil
+
+    var characterIDs: [UUID] {
+        get { Self.decode(characterIDsData) }
+        set { characterIDsData = Self.encode(newValue) }
+    }
+
+    var locationIDs: [UUID] {
+        get { Self.decode(locationIDsData) }
+        set { locationIDsData = Self.encode(newValue) }
+    }
+
+    private static func decode(_ data: Data?) -> [UUID] {
+        data.flatMap { try? JSONDecoder().decode([UUID].self, from: $0) } ?? []
+    }
+
+    private static func encode(_ ids: [UUID]) -> Data? {
+        ids.isEmpty ? nil : try? JSONEncoder().encode(ids)
+    }
+
     var worldBuilding: WorldBuilding?
 
     init(name: String, type: String = "") {
@@ -426,11 +449,13 @@ enum TrashItemType: String, Codable {
     case chapter   = "Глава"
     case character = "Персонаж"
     case location  = "Локация"
+    case worldEntry = "Запись мира"
     var icon: String {
         switch self {
         case .chapter:   return "doc.text"
         case .character: return "person.fill"
         case .location:  return "mappin.and.ellipse"
+        case .worldEntry: return "globe"
         }
     }
 }

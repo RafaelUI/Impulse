@@ -8,8 +8,7 @@ struct BookWorkspace: View {
     @State private var selectedModule: BookModule? = .manuscript
     @State private var selectedCharacter: Character? = nil
     @State private var selectedChapter: Chapter? = nil
-    @State private var selectedLocation: WorldLocation? = nil
-    @State private var locationTabs: [UUID: WorldLocationTab] = [:]
+    @State private var worldPage: WorldPage = .overview
     @State private var selectedTrack: TimelineTrack? = nil
     @State private var textJump: TextJump? = nil
 
@@ -69,7 +68,8 @@ struct BookWorkspace: View {
                     onCharacterSelect: { character in
                         selectedCharacter = character
                         selectedModule = .characters
-                    }
+                    },
+                    onWorldSelect: openWorld
                 )
                 .navigationTitle("")
             } else {
@@ -94,32 +94,7 @@ struct BookWorkspace: View {
         .toolbarBackground(Color("PrimaryAccent"), for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                   if selectedModule == .worldBuilding, let location = selectedLocation {
-                       ScrollView(.horizontal, showsIndicators: false) {
-                           HStack(spacing: 2) {
-                               ForEach(WorldLocationTab.allCases) { tab in
-                                   let isActive = (locationTabs[location.id] ?? .info) == tab
-                                   Text(LocalizedStringKey(tab.rawValue))
-                                       .font(.body)
-                                       .foregroundStyle(isActive ? Color("AccentColor") : Color("PrimaryText"))
-                                       .padding(.horizontal, 15)
-                                       .padding(.vertical, 4)
-                                       .background(
-                                           RoundedRectangle(cornerRadius: 12)
-                                               .fill(isActive ? Color("AccentColor").opacity(0.15) : Color.clear)
-                                       )
-                                       .clipShape(RoundedRectangle(cornerRadius: 12))
-                                       .contentShape(RoundedRectangle(cornerRadius: 12))
-                                       .onTapGesture {
-                                           locationTabs[location.id] = tab
-                                       }
-                               }
-                           }
-                           .padding(.horizontal, 10)
-                       }
-                       .frame(maxWidth: .infinity)
-                       .glassCapsule()
-                   } else if selectedModule == .manuscript, let chapter = selectedChapter {
+                   if selectedModule == .manuscript, let chapter = selectedChapter {
                        EditorToolsGroup(exportText: { chapter.text }, exportName: chapter.title)
                    }
                }
@@ -154,6 +129,7 @@ struct BookWorkspace: View {
                    WorkspaceSearchBar(project: project) { result in
                        if let chapter   = result.chapter   { selectedChapter = chapter;    selectedModule = .manuscript }
                        if let character = result.character { selectedCharacter = character; selectedModule = .characters }
+                       if let page      = result.worldPage { openWorld(page) }
                    }
                    .frame(width: 260)
                }
@@ -162,7 +138,6 @@ struct BookWorkspace: View {
         .onChange(of: selectedModule) { _, newModule in
             if newModule != .characters { selectedCharacter = nil }
             if newModule != .manuscript { /* сохраняем selectedChapter для навигации из поиска */ }
-            if newModule != .worldBuilding { selectedLocation = nil }
         }
         .background(WindowStyler(token: "\(String(describing: selectedModule))|\(String(describing: columnVisibility))").frame(width: 0, height: 0))
     }
@@ -182,7 +157,7 @@ struct BookWorkspace: View {
         case .manuscript:
             ChapterListView(project: project, selectedChapter: $selectedChapter)
         case .worldBuilding:
-            WorldBuildingLocationListView(project: project, selectedLocation: $selectedLocation)
+            WorldListView(project: project, page: $worldPage)
         default:
             ZStack {
                 Color("PrimaryAccent").ignoresSafeArea()
@@ -208,6 +183,7 @@ struct BookWorkspace: View {
                         selectedChapter = chapter
                         selectedModule = .manuscript
                     },
+                    onOpenWorld: openWorld,
                     onDelete: { selectedCharacter = nil }
                 )
                 // Новая карточка для каждого персонажа: иначе поля и выбор фото
@@ -227,20 +203,18 @@ struct BookWorkspace: View {
                 placeholderView(icon: "doc.text", text: "Выберите главу", background: Theme.Palette.editor)
             }
         case .worldBuilding:
-            if let location = selectedLocation {
-                WorldBuildingLocationDetailView(
-                    location: location,
-                    selectedTab: Binding(
-                        get: { locationTabs[location.id] ?? .info },
-                        set: { locationTabs[location.id] = $0 }
-                    )
-                )
-                .id(location.persistentModelID)
-            } else if (project.worldBuilding?.locations ?? []).isEmpty {
-                Theme.Palette.background
-            } else {
-                placeholderView(icon: "mappin.and.ellipse", text: "Выберите локацию")
-            }
+            WorldDetailView(
+                project: project,
+                page: $worldPage,
+                onChapterTap: { chapter in
+                    selectedChapter = chapter
+                    selectedModule = .manuscript
+                },
+                onCharacterTap: { character in
+                    selectedCharacter = character
+                    selectedModule = .characters
+                }
+            )
         default:
             placeholderView(icon: "doc.text", text: "Выберите главу")
         }
@@ -270,6 +244,11 @@ struct BookWorkspace: View {
         selectedModule = .manuscript
     }
 
+    private func openWorld(_ page: WorldPage) {
+        worldPage = page
+        selectedModule = .worldBuilding
+    }
+
     private func handleBack() {
         if selectedModule == .characters, selectedCharacter != nil {
             selectedCharacter = nil
@@ -279,8 +258,8 @@ struct BookWorkspace: View {
             selectedChapter = nil
             return
         }
-        if selectedModule == .worldBuilding, selectedLocation != nil {
-            selectedLocation = nil
+        if selectedModule == .worldBuilding, worldPage != .overview {
+            worldPage = .overview
             return
         }
 
