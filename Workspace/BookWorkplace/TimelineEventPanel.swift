@@ -34,6 +34,7 @@ struct TimelineEventPanel: View {
                 }
                 .padding(.leading, Theme.Spacing.m)
                 .padding(.trailing, Theme.Spacing.s - 2)
+                .padding(.top, TimelineMetrics.headerInset)
                 .frame(height: TimelineMetrics.headerHeight)
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(Theme.Palette.border).frame(height: 1)
@@ -85,7 +86,7 @@ struct TimelineEventPanel: View {
         let first = Int(event.start), last = event.end.map { Int($0) } ?? first
         let indices = (first == last ? [first] : [first, last]).filter { $0 < columns.count }
         VStack(alignment: .leading, spacing: 6) {
-            caption(isScreenplay ? "Сцена" : "Глава")
+            caption(indices.count > 1 ? (isScreenplay ? "Сцены" : "Главы") : (isScreenplay ? "Сцена" : "Глава"))
             if indices.isEmpty {
                 Text(isScreenplay ? "Без сцены" : "Без главы")
                     .font(.callout)

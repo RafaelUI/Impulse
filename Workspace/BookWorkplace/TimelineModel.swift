@@ -245,6 +245,8 @@ struct TimelineRow: Identifiable {
         let event: TimelineEvent
         let x: CGFloat
         let width: CGFloat
+        /// Место точки внутри метки; nil — длинное событие.
+        let dot: CGFloat?
         let lane: Int
         var id: UUID { event.id }
     }
@@ -260,13 +262,12 @@ enum TimelineLayout {
     static let laneStep: CGFloat = 32
     static let padding: CGFloat = 14
     static let minRowHeight: CGFloat = 74
-    static let minRangeWidth: CGFloat = 44
+    /// Уже этого названия глав и событий не видны, остаются номера и точки.
+    static let labelThreshold: CGFloat = 70
+    private static let minRangeWidth: CGFloat = 24
+    /// Край, подтянутый к началу ближе, делает событие коротким.
+    private static let collapseWidth: CGFloat = 14
     private static let gap: CGFloat = 6
-
-    /// Ширина короткой метки: по тексту, но не шире главы.
-    static func chipWidth(_ label: CGFloat, columnWidth: CGFloat) -> CGFloat {
-        min(label, max(columnWidth * 0.9, 90))
-    }
 
     /// Раскладывает события: пересекающиеся встают в соседние ряды, линия растёт по высоте.
     static func rows(_ tracks: [(id: UUID, events: [TimelineEvent])], columnWidth: CGFloat, limit: CGFloat,
@@ -274,20 +275,18 @@ enum TimelineLayout {
         var y: CGFloat = 0
         return tracks.map { track in
             var laneEnds: [CGFloat] = []
-            let measured = track.events.map { event -> (TimelineEvent, CGFloat) in
-                let label = chipWidth(labelWidth(event.node.title), columnWidth: columnWidth)
+            let framed = track.events.map { event -> (event: TimelineEvent, x: CGFloat, width: CGFloat, dot: CGFloat?) in
                 let event = drag?.eventID == event.id
-                    ? moved(event, by: drag!, chip: label, columnWidth: columnWidth, limit: limit) : event
-                let width = event.end.map { max(($0 - event.start) * columnWidth, minRangeWidth) } ?? label
-                return (event, width)
+                    ? moved(event, by: drag!, columnWidth: columnWidth, limit: limit) : event
+                let f = frame(event, columnWidth: columnWidth, label: labelWidth(event.node.title))
+                return (event, f.x, f.width, f.dot)
             }
-            let items = measured.sorted { ($0.0.start, $0.0.id.uuidString) < ($1.0.start, $1.0.id.uuidString) }
-                .map { event, width -> TimelineRow.Item in
-                    let x = event.start * columnWidth
-                    let lane = laneEnds.firstIndex { $0 + gap <= x } ?? laneEnds.count
+            let items = framed.sorted { ($0.x, $0.event.id.uuidString) < ($1.x, $1.event.id.uuidString) }
+                .map { item -> TimelineRow.Item in
+                    let lane = laneEnds.firstIndex { $0 + gap <= item.x } ?? laneEnds.count
                     if lane == laneEnds.count { laneEnds.append(0) }
-                    laneEnds[lane] = x + width
-                    return TimelineRow.Item(event: event, x: x, width: width, lane: lane)
+                    laneEnds[lane] = item.x + item.width
+                    return TimelineRow.Item(event: item.event, x: item.x, width: item.width, dot: item.dot, lane: lane)
                 }
             let lanes = CGFloat(max(laneEnds.count, 1))
             let height = max(minRowHeight, padding * 2 + lanes * laneStep - (laneStep - chipHeight))
@@ -296,8 +295,24 @@ enum TimelineLayout {
         }
     }
 
-    /// Событие во время перетаскивания. Край, подтянутый почти к началу, делает его коротким.
-    static func moved(_ event: TimelineEvent, by drag: TimelineDrag, chip: CGFloat,
+    /// Длинное событие занимает своё время. Короткое — точка с названием под ней: название
+    /// не выходит за главу, иначе казалось бы, что событие продолжается в следующей.
+    static func frame(_ event: TimelineEvent, columnWidth: CGFloat,
+                      label: CGFloat) -> (x: CGFloat, width: CGFloat, dot: CGFloat?) {
+        let point = event.start * columnWidth
+        if let end = event.end {
+            return (point, max((end - event.start) * columnWidth, minRangeWidth), nil)
+        }
+        guard columnWidth >= labelThreshold else { return (point - 7, 14, 7) }
+        let left = event.start.rounded(.down) * columnWidth + 2
+        let right = left + columnWidth - 4
+        let width = min(label, right - left)
+        let x = min(max(point - width / 2, left), right - width)
+        return (x, width, min(max(point - x, 4), width - 4))
+    }
+
+    /// Событие во время перетаскивания.
+    static func moved(_ event: TimelineEvent, by drag: TimelineDrag,
                       columnWidth: CGFloat, limit: CGFloat) -> TimelineEvent {
         var event = event
         let last = limit - 0.001
@@ -311,11 +326,48 @@ enum TimelineLayout {
             guard let end = event.end else { return event }
             event.start = min(max(event.start + drag.delta, 0), end)
         case .end:
-            // У короткого события тянут за край самой метки
-            let from = event.end ?? event.start + chip / columnWidth
-            event.end = min(max(from + drag.delta, event.start), last)
+            event.end = min(max((event.end ?? event.start) + drag.delta, event.start), last)
         }
-        if let end = event.end, drag.kind != .move, (end - event.start) * columnWidth < minRangeWidth { event.end = nil }
+        if let end = event.end, drag.kind != .move, (end - event.start) * columnWidth < collapseWidth { event.end = nil }
         return event
+    }
+}
+
+// MARK: - Перестановка глав и линий
+
+struct TimelineReorder: Equatable {
+    let index: Int
+    /// Сдвиг в точках.
+    var shift: CGFloat
+
+    /// Куда встанет элемент: номер среди остальных. `sizes` — ширина глав или высота линий.
+    func target(sizes: [CGFloat]) -> Int {
+        guard sizes.indices.contains(index) else { return index }
+        var edge: CGFloat = 0
+        var centers: [CGFloat] = []
+        for size in sizes {
+            centers.append(edge + size / 2)
+            edge += size
+        }
+        let center = centers[index] + shift
+        // Сосед уступает место, когда его середину прошёл ближний край, а не середина:
+        // иначе высокую линию пришлось бы тянуть слишком далеко
+        let near = shift < 0 ? center - sizes[index] / 2 : center + sizes[index] / 2
+        return centers.enumerated().filter { $0.offset != index && $0.element < near }.count
+    }
+
+    /// Где провести линию вставки.
+    func insertion(sizes: [CGFloat]) -> CGFloat {
+        let target = target(sizes: sizes)
+        return sizes.prefix(target > index ? target + 1 : target).reduce(0, +)
+    }
+}
+
+extension Array {
+    func moving(_ index: Int, to target: Int) -> [Element] {
+        var copy = self
+        let item = copy.remove(at: index)
+        copy.insert(item, at: Swift.min(Swift.max(target, 0), copy.count))
+        return copy
     }
 }

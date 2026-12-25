@@ -66,7 +66,7 @@ struct TimelineWorkspaceView: View {
             VStack(spacing: 0) {
                 TimelineHeader(columns: columns, columnWidth: columnWidth,
                                orphanTitle: showsOrphans ? (isScreenplay ? "Без сцены" : "Без главы") : nil,
-                               scroll: scroll, onOpen: links.openColumn)
+                               scroll: scroll, onOpen: links.openColumn, onMove: moveColumn)
 
                 TimelineCanvas(
                     rows: rows, columns: columns, columnWidth: columnWidth, showsOrphans: showsOrphans,
@@ -77,7 +77,9 @@ struct TimelineWorkspaceView: View {
                     onShorten: { shorten($0, rows: rows, columns: columns) },
                     onDelete: { deletingEvent = $0 }
                 )
-                .overlay(alignment: .bottom) { footer(eventCount: rows.reduce(0) { $0 + $1.items.count }) }
+                .overlay(alignment: .bottom) {
+                    footer(eventCount: rows.reduce(0) { $0 + $1.items.count }, columnCount: limit)
+                }
             }
             .background(Theme.Palette.editor)
 
@@ -143,7 +145,7 @@ struct TimelineWorkspaceView: View {
                 // Едет вместе с полотном, поэтому своей прокрутки нет
                 Color.clear
                     .overlay(alignment: .top) {
-                        TimelineTrackRows(rows: rows, scroll: scroll) { row in
+                        TimelineTrackRows(rows: rows, scroll: scroll, onMove: moveTrack) { row in
                             if let track = tracks.first(where: { $0.id == row.id }) { trackRow(track, row) }
                         }
                     }
@@ -193,8 +195,10 @@ struct TimelineWorkspaceView: View {
 
     // MARK: Низ полотна
 
-    private func footer(eventCount: Int) -> some View {
-        HStack {
+    private func footer(eventCount: Int, columnCount: CGFloat) -> some View {
+        // 40 — запас справа от последней главы
+        let fit = min(max((scroll.viewport.width - 40) / (max(columnCount, 1) * 260), 0.03), 4)
+        return HStack {
             // Подсказка нужна, пока человек не создал первые события
             if !tracks.isEmpty && eventCount < 3 {
                 Text("Двойной клик на линии создаёт событие")
@@ -202,7 +206,7 @@ struct TimelineWorkspaceView: View {
                     .foregroundStyle(Theme.Palette.textSecondary)
             }
             Spacer()
-            TimelineScaleSlider(scale: $scale)
+            TimelineScaleSlider(scale: $scale, fit: fit)
         }
         .padding(Theme.Spacing.s)
     }
@@ -265,8 +269,7 @@ struct TimelineWorkspaceView: View {
         guard let track = track(of: drag.eventID),
               let event = TimelineEdit.events(in: track.nodes, columns: columns).first(where: { $0.id == drag.eventID })
         else { return }
-        let chip = TimelineLayout.chipWidth(TimelineMetrics.labelWidth(event.node.title), columnWidth: columnWidth)
-        let moved = TimelineLayout.moved(event, by: drag, chip: chip, columnWidth: columnWidth, limit: limit)
+        let moved = TimelineLayout.moved(event, by: drag, columnWidth: columnWidth, limit: limit)
         move(event.id, start: moved.start, end: moved.end, columns: columns)
     }
 
@@ -278,7 +281,7 @@ struct TimelineWorkspaceView: View {
         guard let event = event(selection, in: rows) else { return }
         let limit = CGFloat(columns.count) + (event.start >= CGFloat(columns.count) ? 1 : 0)
         let moved = TimelineLayout.moved(event, by: TimelineDrag(eventID: event.id, kind: .move, delta: delta),
-                                         chip: 0, columnWidth: 1, limit: max(limit, 1))
+                                         columnWidth: 1, limit: max(limit, 1))
         move(event.id, start: moved.start, end: moved.end, columns: columns)
     }
 
@@ -302,6 +305,24 @@ struct TimelineWorkspaceView: View {
         let track = TimelineTrack(title: title, orderIndex: next)
         modelContext.insert(track)
         project.timelineTracks = (project.timelineTracks ?? []) + [track]
+        try? modelContext.save()
+    }
+
+    private func moveTrack(_ index: Int, to target: Int) {
+        for (i, track) in tracks.moving(index, to: target).enumerated() { track.orderIndex = i }
+        try? modelContext.save()
+    }
+
+    /// Переставляет главы самой книги (или сцены сценария): события едут вместе с ними.
+    private func moveColumn(_ index: Int, to target: Int) {
+        if isScreenplay {
+            let scenes = (project.scenes ?? []).sorted { $0.orderIndex < $1.orderIndex }.moving(index, to: target)
+            for (i, scene) in scenes.enumerated() { scene.orderIndex = i }
+        } else {
+            let chapters = (project.chapters ?? []).sorted { $0.orderIndex < $1.orderIndex }.moving(index, to: target)
+            for (i, chapter) in chapters.enumerated() { chapter.orderIndex = i }
+        }
+        TimelineEdit.normalize(project, columns: Self.columnItems(of: project))
         try? modelContext.save()
     }
 
@@ -348,11 +369,42 @@ struct TimelineWorkspaceView: View {
 private struct TimelineTrackRows<Row: View>: View {
     let rows: [TimelineRow]
     let scroll: TimelineScroll
+    /// Линию перетащили: номер и новое место.
+    let onMove: (Int, Int) -> Void
     @ViewBuilder let row: (TimelineRow) -> Row
+
+    @State private var reorder: TimelineReorder? = nil
+
+    private var sizes: [CGFloat] { rows.map(\.height) }
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(rows) { row($0) }
+            ForEach(Array(rows.enumerated()), id: \.element.id) { i, item in
+                let isMoving = reorder?.index == i
+                row(item)
+                    .background(isMoving ? Theme.Palette.surface : Color.clear)
+                    .opacity(isMoving ? 0.9 : 1)
+                    .offset(y: isMoving ? reorder!.shift : 0)
+                    .zIndex(isMoving ? 1 : 0)
+                    .gesture(
+                        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                            .onChanged { reorder = TimelineReorder(index: i, shift: $0.translation.height) }
+                            .onEnded {
+                                let target = TimelineReorder(index: i, shift: $0.translation.height).target(sizes: sizes)
+                                reorder = nil
+                                if target != i { onMove(i, target) }
+                            }
+                    )
+            }
+        }
+        .overlay(alignment: .top) {
+            if let reorder, reorder.target(sizes: sizes) != reorder.index {
+                Capsule()
+                    .fill(Theme.Palette.accent)
+                    .frame(height: 3)
+                    .padding(.horizontal, Theme.Spacing.xs)
+                    .offset(y: reorder.insertion(sizes: sizes) - 1.5)
+            }
         }
         .offset(y: -scroll.offset.y)
     }

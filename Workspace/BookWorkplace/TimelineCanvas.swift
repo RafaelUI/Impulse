@@ -15,15 +15,17 @@ final class TimelineScroll {
 enum TimelineMetrics {
     /// Как у шапки списка слева.
     static let headerHeight: CGFloat = 44
+    /// Текст в шапке списка стоит на 2 pt ниже середины — повторяем.
+    static let headerInset: CGFloat = 4
 
     private static var cache: [String: CGFloat] = [:]
 
-    /// Ширина короткой метки: точка, название и поля.
+    /// Ширина названия под точкой.
     static func labelWidth(_ title: String) -> CGFloat {
         if let width = cache[title] { return width }
         let text = title.isEmpty ? "Без названия" : title
         let font = NSFont.preferredFont(forTextStyle: .callout)
-        let width = ceil((text as NSString).size(withAttributes: [.font: font]).width) + 34
+        let width = ceil((text as NSString).size(withAttributes: [.font: font]).width) + 10
         if cache.count > 2000 { cache.removeAll() }
         cache[title] = width
         return width
@@ -150,7 +152,8 @@ struct TimelineCanvas: View {
         return TimelineChip(
             title: item.event.node.title,
             note: item.event.node.note,
-            isRange: item.event.end != nil,
+            dot: item.dot,
+            showsLabel: columnWidth >= TimelineLayout.labelThreshold,
             isSelected: selection == id,
             isDragging: drag?.eventID == id,
             width: item.width,
@@ -175,10 +178,15 @@ struct TimelineCanvas: View {
 
 // MARK: - Метка события
 
+//
+// Рамка всегда означает длительность: она есть только у длинных событий.
+
 private struct TimelineChip: View {
     let title: String
     let note: String
-    let isRange: Bool
+    /// Место точки; nil — длинное событие.
+    let dot: CGFloat?
+    let showsLabel: Bool
     let isSelected: Bool
     let isDragging: Bool
     let width: CGFloat
@@ -190,34 +198,24 @@ private struct TimelineChip: View {
 
     @State private var isHovered = false
 
+    private var isRange: Bool { dot == nil }
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: Theme.Radius.small + 2, style: .continuous)
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Capsule()
-                .fill(Theme.Palette.accent)
-                .frame(width: isRange ? 3 : 6, height: isRange ? 14 : 6)
-            (title.isEmpty ? Text("Без названия") : Text(verbatim: title))
-                .font(.callout)
-                .foregroundStyle(isSelected ? Theme.Palette.accent
-                                 : title.isEmpty ? Theme.Palette.textSecondary : Theme.Palette.textPrimary)
-                .lineLimit(1)
-            Spacer(minLength: 0)
+        ZStack(alignment: .topLeading) {
+            if let dot { point(at: dot) } else { bar }
         }
-        .padding(.horizontal, Theme.Spacing.xs)
-        .frame(width: width, height: TimelineLayout.chipHeight)
-        .background {
-            shape.fill(Theme.Palette.surface)
-            if isSelected { shape.fill(Theme.Palette.accent.opacity(0.14)) }
-        }
-        .overlay(shape.strokeBorder(border, lineWidth: 1))
-        .contentShape(shape)
+        .frame(width: width, height: TimelineLayout.chipHeight, alignment: .topLeading)
+        .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
         .gesture(dragGesture(.move))
-        .overlay(alignment: .leading) { if isRange { handle(.start) } }
-        .overlay(alignment: .trailing) { handle(.end) }
+        .overlay(alignment: .topLeading) { if isRange { edge(.start) } }
+        // Одна и та же ручка у короткого и длинного: событие меняет вид, не обрывая жест
+        .overlay(alignment: .topLeading) {
+            edge(.end).offset(x: dot.map { $0 + 5 } ?? width - 9)
+        }
         .onHover { isHovered = $0 }
         .help(Text(verbatim: note.isEmpty ? title : "\(title)\n\n\(TextPreview.snippet(note))"))
         .contextMenu {
@@ -230,17 +228,59 @@ private struct TimelineChip: View {
         .accessibilityAction(.default, onSelect)
     }
 
-    private var border: Color {
-        if isSelected || isDragging { return Theme.Palette.accent }
-        return isHovered ? Theme.Palette.accent.opacity(0.4) : Theme.Palette.border
+    private var isActive: Bool { isSelected || isDragging }
+
+    private var label: some View {
+        (title.isEmpty ? Text("Без названия") : Text(verbatim: title))
+            .font(.callout)
+            .foregroundStyle(isActive ? Theme.Palette.accent
+                             : title.isEmpty ? Theme.Palette.textSecondary : Theme.Palette.textPrimary)
+            .lineLimit(1)
     }
 
-    /// Край, за который событие растягивают.
-    private func handle(_ kind: TimelineDrag.Kind) -> some View {
-        Capsule()
-            .fill(Theme.Palette.accent.opacity(isHovered || isSelected ? 0.7 : 0))
-            .frame(width: 2, height: 12)
-            .frame(width: 9, height: TimelineLayout.chipHeight)
+    private func point(at x: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            Circle()
+                .fill(Theme.Palette.accent.opacity(isActive ? 0.3 : isHovered ? 0.18 : 0))
+                .frame(width: 14, height: 14)
+                .offset(x: x - 7, y: -3)
+            Circle()
+                .fill(Theme.Palette.accent)
+                .frame(width: 7, height: 7)
+                .offset(x: x - 3.5, y: 0.5)
+            if showsLabel {
+                label
+                    .frame(width: width)
+                    .offset(y: 11)
+            }
+        }
+    }
+
+    private var bar: some View {
+        HStack(spacing: 6) {
+            Capsule()
+                .fill(Theme.Palette.accent)
+                .frame(width: 3, height: 14)
+            if width > 50 { label }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Spacing.xs)
+        .frame(width: width, height: TimelineLayout.chipHeight)
+        .background {
+            shape.fill(Theme.Palette.surface)
+            if isSelected { shape.fill(Theme.Palette.accent.opacity(0.14)) }
+        }
+        .overlay(shape.strokeBorder(isActive ? Theme.Palette.accent
+                                    : isHovered ? Theme.Palette.accent.opacity(0.4) : Theme.Palette.border, lineWidth: 1))
+    }
+
+    /// Край, за который событие растягивают. Слева ручкой служит сама золотая черта.
+    private func edge(_ kind: TimelineDrag.Kind) -> some View {
+        let isVisible = kind == .end && (isHovered || isSelected)
+        return Capsule()
+            .fill(Theme.Palette.accent.opacity(isVisible ? 0.7 : 0))
+            .frame(width: 2, height: isRange ? 12 : 8)
+            .frame(width: isRange && kind == .start ? 12 : 9, height: isRange ? TimelineLayout.chipHeight : 9)
             .contentShape(Rectangle())
             .pointerStyle(.frameResize(position: kind == .start ? .leading : .trailing))
             .gesture(dragGesture(kind))
@@ -262,6 +302,12 @@ struct TimelineHeader: View {
     let orphanTitle: LocalizedStringKey?
     let scroll: TimelineScroll
     let onOpen: (UUID) -> Void
+    /// Главу перетащили: номер и новое место.
+    let onMove: (Int, Int) -> Void
+
+    @State private var reorder: TimelineReorder? = nil
+
+    private var sizes: [CGFloat] { Array(repeating: columnWidth, count: columns.count) }
 
     var body: some View {
         Color.clear
@@ -270,24 +316,20 @@ struct TimelineHeader: View {
             .overlay(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     ForEach(visible, id: \.self) { i in
-                        Group {
-                            if i < columns.count {
-                                TimelineHeaderCell(number: i + 1, title: columns.items[i].title) {
-                                    onOpen(columns.items[i].id)
-                                }
-                            } else if let orphanTitle {
-                                Text(orphanTitle)
-                                    .font(.callout)
-                                    .foregroundStyle(Theme.Palette.textSecondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, Theme.Spacing.s)
+                        cell(i)
+                            .frame(width: columnWidth, height: TimelineMetrics.headerHeight)
+                            .overlay(alignment: .trailing) {
+                                Rectangle().fill(Theme.Palette.border.opacity(0.6)).frame(width: 1)
                             }
-                        }
-                        .frame(width: columnWidth, height: TimelineMetrics.headerHeight)
-                        .overlay(alignment: .trailing) {
-                            Rectangle().fill(Theme.Palette.border.opacity(0.6)).frame(width: 1)
-                        }
-                        .offset(x: CGFloat(i) * columnWidth + 0.5)
+                            .offset(x: CGFloat(i) * columnWidth + 0.5 + (reorder?.index == i ? reorder!.shift : 0))
+                            .zIndex(reorder?.index == i ? 1 : 0)
+                    }
+                    if let reorder, reorder.target(sizes: sizes) != reorder.index {
+                        Capsule()
+                            .fill(Theme.Palette.accent)
+                            .frame(width: 3, height: TimelineMetrics.headerHeight - 12)
+                            .offset(x: reorder.insertion(sizes: sizes) - 1.5, y: 6)
+                            .zIndex(2)
                     }
                 }
                 .offset(x: -scroll.offset.x)
@@ -299,41 +341,91 @@ struct TimelineHeader: View {
             }
     }
 
+    @ViewBuilder
+    private func cell(_ i: Int) -> some View {
+        if i < columns.count {
+            TimelineHeaderCell(
+                number: i + 1,
+                title: columns.items[i].title,
+                showsTitle: columnWidth >= TimelineLayout.labelThreshold,
+                // Номера в очень узких главах слиплись бы — оставляем каждый пятый
+                showsNumber: columnWidth >= 26 || (i + 1).isMultiple(of: 5),
+                isMoving: reorder?.index == i,
+                onOpen: { onOpen(columns.items[i].id) },
+                onDrag: { reorder = TimelineReorder(index: i, shift: $0) },
+                onDrop: { shift in
+                    let target = TimelineReorder(index: i, shift: shift).target(sizes: sizes)
+                    reorder = nil
+                    if target != i { onMove(i, target) }
+                }
+            )
+        } else if let orphanTitle {
+            Text(orphanTitle)
+                .font(.callout)
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.Spacing.s)
+                .padding(.top, TimelineMetrics.headerInset)
+        }
+    }
+
     /// Рисуем только то, что видно: глав могут быть сотни.
     private var visible: [Int] {
         let total = columns.count + (orphanTitle == nil ? 0 : 1)
         let first = max(Int(scroll.offset.x / columnWidth) - 1, 0)
         let last = min(Int((scroll.offset.x + max(scroll.viewport.width, 2000)) / columnWidth) + 1, total)
-        return first < last ? Array(first..<last) : []
+        var result = first < last ? Array(first..<last) : []
+        // Главу, которую тянут, не убираем, даже если её место уехало за край
+        if let index = reorder?.index, !result.contains(index) { result.append(index) }
+        return result
     }
 }
 
 private struct TimelineHeaderCell: View {
     let number: Int
     let title: String
+    let showsTitle: Bool
+    let showsNumber: Bool
+    let isMoving: Bool
     let onOpen: () -> Void
+    let onDrag: (CGFloat) -> Void
+    let onDrop: (CGFloat) -> Void
 
     @State private var isHovered = false
 
     var body: some View {
-        Button(action: onOpen) {
-            HStack(spacing: 6) {
-                Text(verbatim: "\(number)")
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.Palette.textSecondary)
+        HStack(spacing: 6) {
+            Text(verbatim: showsNumber ? "\(number)" : "")
+                .monospacedDigit()
+                .fixedSize()
+                .foregroundStyle(isHovered && !showsTitle ? Theme.Palette.accent : Theme.Palette.textSecondary)
+            if showsTitle {
                 (title.isEmpty ? Text("Без названия") : Text(verbatim: title))
-                    .foregroundStyle(isHovered ? Theme.Palette.accent : Theme.Palette.textPrimary)
+                    .foregroundStyle(isHovered || isMoving ? Theme.Palette.accent : Theme.Palette.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .font(.callout)
-            .padding(.horizontal, Theme.Spacing.s)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .font(.callout)
+        .padding(.horizontal, showsTitle ? Theme.Spacing.s : 0)
+        .padding(.top, TimelineMetrics.headerInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(isMoving ? Theme.Palette.surface : Color.clear)
+        .opacity(isMoving ? 0.9 : 1)
+        .contentShape(Rectangle())
         .onHover { isHovered = $0 }
+        .onTapGesture(perform: onOpen)
+        .gesture(
+            DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                .onChanged { onDrag($0.translation.width) }
+                .onEnded { onDrop($0.translation.width) }
+        )
         .help(Text(verbatim: title))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(number). \(title)"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, onOpen)
     }
 }
 
@@ -341,12 +433,26 @@ private struct TimelineHeaderCell: View {
 
 struct TimelineScaleSlider: View {
     @Binding var scale: CGFloat
-    static let range: ClosedRange<CGFloat> = 0.25...4
+    /// Масштаб, при котором видна вся книга.
+    let fit: CGFloat
+
+    /// У длинной книги «всё» мельче обычного минимума.
+    private var range: ClosedRange<CGFloat> { min(0.25, fit)...4 }
+    private var isFit: Bool { abs(scale - fit) < 0.005 }
 
     var body: some View {
         HStack(spacing: Theme.Spacing.xxs) {
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { scale = isFit ? 1 : fit }
+            } label: {
+                GlassToolbarIcon("arrow.left.and.right", isActive: isFit, size: 28, iconSize: 12,
+                                 foreground: Theme.Palette.textSecondary, glass: false)
+            }
+            .buttonStyle(PressButtonStyle())
+            .help("Показать всё")
+            .accessibilityLabel(Text("Показать всё"))
             step("minus", by: -0.25)
-            Slider(value: $scale, in: Self.range)
+            Slider(value: $scale, in: range)
                 .controlSize(.small)
                 .tint(Theme.Palette.accent)
                 .frame(width: 130)
@@ -359,7 +465,7 @@ struct TimelineScaleSlider: View {
     }
 
     private func step(_ icon: String, by delta: CGFloat) -> some View {
-        Button { scale = min(max(scale + delta, Self.range.lowerBound), Self.range.upperBound) } label: {
+        Button { scale = min(max(scale + delta, range.lowerBound), range.upperBound) } label: {
             GlassToolbarIcon(icon, size: 28, iconSize: 12, foreground: Theme.Palette.textSecondary, glass: false)
         }
         .buttonStyle(PressButtonStyle())
