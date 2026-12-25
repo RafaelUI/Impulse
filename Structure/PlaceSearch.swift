@@ -123,6 +123,8 @@ extension EmbeddingService {
                 snippet: String(text.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200)),
                 score: scores[i].cosine, chapter: unit.chapter, scene: unit.scene)
             result.confidence = confidences?[i]
+            result.position = BookPosition(unit: place.unit, count: units.count, range: place.range,
+                                           length: (unit.text as NSString).length)
             result.jump = unit.chapter.map { TextJump(chapterID: $0.id, range: place.range, text: text) }
             results.append(result)
         }

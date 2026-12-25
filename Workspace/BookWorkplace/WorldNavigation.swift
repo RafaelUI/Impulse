@@ -39,6 +39,7 @@ enum WorldPage: Equatable {
 extension SearchResult {
     /// Карточка «Мироустройства», если найдена запись о мире.
     var worldPage: WorldPage? {
+        if let location         { return .location(location) }
         if let worldStructure   { return .organization(worldStructure) }
         if let worldMetaphysics { return .law(worldMetaphysics) }
         if let worldResource    { return .resource(worldResource) }

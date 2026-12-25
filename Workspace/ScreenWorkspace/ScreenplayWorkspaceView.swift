@@ -9,6 +9,7 @@ struct ScreenplayWorkspace: View {
     @State private var selectedRole: ScreenRole? = nil
     @State private var selectedScene: ScreenScene? = nil
     @State private var selectedEvent: UUID? = nil
+    @State private var search = ProjectSearch()
 
     @State private var showSceneInfo = false
     @Environment(\.dismiss) private var dismiss
@@ -71,14 +72,9 @@ struct ScreenplayWorkspace: View {
                 ProjectSearchView(
                     project: project,
                     scope: .screenplay,
-                    onSceneSelect: { scene in
-                        selectedScene = scene
-                        selectedModule = .screenplay
-                    },
-                    onScreenRoleSelect: { role in
-                        selectedRole = role
-                        selectedModule = .roles
-                    }
+                    search: search,
+                    leadingDivider: columnVisibility != .detailOnly,
+                    onOpen: open
                 )
                 .navigationTitle("")
             } else {
@@ -136,11 +132,14 @@ struct ScreenplayWorkspace: View {
             // когда в центре тулбара ничего нет
             ToolbarSpacer(.flexible, placement: .automatic)
             ToolbarItem(placement: .automatic) {
-                WorkspaceSearchBar(project: project, allowedTypes: [.scene, .screenRole]) { result in
-                    if let scene      = result.scene      { selectedScene = scene;    selectedModule = .screenplay }
-                    if let screenRole = result.screenRole { selectedRole = screenRole; selectedModule = .roles }
+                // В разделе «Поиск» своё поле, второе только путает
+                if selectedModule != .search {
+                    WorkspaceSearchBar(project: project, scope: .screenplay, onDeepSearch: { text in
+                        search.query = text
+                        selectedModule = .search
+                    }, onSelect: open)
+                        .frame(width: 260)
                 }
-                .frame(width: 260)
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -241,6 +240,20 @@ struct ScreenplayWorkspace: View {
                     .font(.body)
                     .foregroundStyle(Color("SecondaryText"))
             }
+        }
+    }
+
+    /// Открывает найденное поиском.
+    private func open(_ result: SearchResult) {
+        if let scene = result.scene {
+            selectedScene = scene
+            selectedModule = .screenplay
+        } else if let role = result.screenRole {
+            selectedRole = role
+            selectedModule = .roles
+        } else if let id = result.eventID {
+            selectedEvent = id
+            selectedModule = .timeline
         }
     }
 

@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import SwiftData
 
 // MARK: - Search Result
 
@@ -19,31 +20,70 @@ struct SearchResult: Identifiable {
     // Screenplay
     var scene: ScreenScene?          = nil
     var screenRole: ScreenRole?     = nil
+    var location: WorldLocation?    = nil
+    /// Событие таймлайна.
+    var eventID: UUID?              = nil
+    /// Место в книге: по нему ставится звезда в созвездии.
+    var position: BookPosition?     = nil
+    /// Найденные слова внутри `snippet`.
+    var highlight: NSRange?          = nil
     /// Уверенность 0...1, что это нужное место. nil — модель не откалибрована или поиск по словам.
     var confidence: Float?           = nil
     /// Куда перейти в тексте главы.
     var jump: TextJump?              = nil
 }
 
+/// Место внутри главы или сцены.
+nonisolated struct BookPosition: Equatable, Sendable {
+    /// Номер главы с нуля и сколько их всего.
+    let unit: Int
+    let count: Int
+    /// 0 — начало главы, 1 — конец.
+    let share: Double
+    let range: NSRange
+
+    init(unit: Int, count: Int, range: NSRange, length: Int) {
+        self.unit = unit
+        self.count = count
+        self.range = range
+        share = min(1, (Double(range.location) + Double(range.length) / 2) / Double(max(length, 1)))
+    }
+}
+
+extension SearchResult {
+    /// false — найденное успели удалить.
+    var isAlive: Bool {
+        let models: [(any PersistentModel)?] = [chapter, character, worldResource, worldConcept, worldStructure,
+                                                worldMetaphysics, scene, screenRole, location]
+        let found = models.compactMap { $0 }
+        return found.isEmpty ? eventID != nil : found.allSatisfy { !$0.isDeleted && $0.modelContext != nil }
+    }
+}
+
 enum SearchResultType: String {
     case chapter        = "Глава"
     case character      = "Персонаж"
-    case worldResource  = "Ресурс мира"
-    case worldConcept   = "Концепция"
-    case worldStructure = "Структура мира"
-    case metaphysics    = "Метафизика"
+    case worldResource  = "Сила или ресурс"
+    case worldConcept   = "Идея"
+    case worldStructure = "Организация"
+    case metaphysics    = "Закон"
+    case location       = "Локация"
+    case timelineEvent  = "Событие"
     case scene          = "Сцена"
     case screenRole     = "Роль"
+
     var icon: String {
         switch self {
         case .chapter:        return "doc.text"
-        case .character:      return "person.fill"
+        case .character:      return "person"
         case .worldResource:  return "sparkles"
-        case .worldConcept:   return "lightbulb.fill"
-        case .worldStructure: return "building.columns.fill"
+        case .worldConcept:   return "lightbulb"
+        case .worldStructure: return "building.columns"
         case .metaphysics:    return "atom"
+        case .location:       return "mappin.and.ellipse"
+        case .timelineEvent:  return "calendar.day.timeline.left"
         case .scene:          return "film"
-        case .screenRole:     return "person.crop.rectangle"
+        case .screenRole:     return "person"
         }
     }
 }
@@ -124,138 +164,6 @@ final class EmbeddingService: ObservableObject {
             let semResults = await semantic
             return merge(semantic: semResults, keyword: keyword)
         }
-    }
-
-    // MARK: - Keyword Search (по всем типам данных)
-
-    func keywordSearch(query: String, in project: WritingProject) -> [SearchResult] {
-        let terms = query.lowercased()
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { $0.count > 1 }
-        guard !terms.isEmpty else { return [] }
-
-        var results: [SearchResult] = []
-
-        // Главы — по названию и тексту
-        for chapter in project.chapters ?? [] {
-            let fields = [chapter.title, chapter.text, chapter.notes]
-            if let (score, snippet) = keywordScore(terms: terms, in: fields, fullText: chapter.text) {
-                results.append(SearchResult(
-                    type: .chapter,
-                    title: chapter.title.isEmpty ? "Без названия" : chapter.title,
-                    snippet: snippet,
-                    score: score,
-                    chapter: chapter
-                ))
-            }
-        }
-
-        // Персонажи — по всем полям
-        for character in project.characters ?? [] {
-            let fields = [character.name, character.role, character.biography,
-                         character.appearance, character.plotRole,
-                         character.abilities]
-            let fullText = fields.joined(separator: " ")
-            if let (score, snippet) = keywordScore(terms: terms, in: fields, fullText: fullText) {
-                results.append(SearchResult(
-                    type: .character,
-                    title: character.name,
-                    snippet: snippet,
-                    score: score,
-                    character: character
-                ))
-            }
-        }
-
-        // Сцены (сценарий) — ищем по заголовку, заметкам и текстам всех вариаций
-        for scene in project.scenes ?? [] {
-            let variationTexts = scene.variations.map { $0.text }
-            let allVariationsText = variationTexts.joined(separator: " ")
-            let fields = [scene.title, allVariationsText, scene.notes]
-            let bestSnippetSource = variationTexts.first(where: { !$0.isEmpty }) ?? scene.text
-            if let (score, snippet) = keywordScore(terms: terms, in: fields, fullText: bestSnippetSource) {
-                results.append(SearchResult(
-                    type: .scene,
-                    title: scene.title.isEmpty ? "Без названия" : scene.title,
-                    snippet: snippet,
-                    score: score,
-                    scene: scene
-                ))
-            }
-        }
-
-        // Роли (сценарий)
-        for role in project.screenRoles ?? [] {
-            let fields = [role.name, role.role, role.biography, role.appearance, role.plotRole, role.abilities]
-            let fullText = fields.joined(separator: " ")
-            if let (score, snippet) = keywordScore(terms: terms, in: fields, fullText: fullText) {
-                results.append(SearchResult(
-                    type: .screenRole,
-                    title: role.name,
-                    snippet: snippet,
-                    score: score,
-                    screenRole: role
-                ))
-            }
-        }
-
-        // Мироустройство
-        if let world = project.worldBuilding {
-
-            for resource in world.resources ?? [] {
-                let fields = [resource.name, resource.details, resource.rules, resource.limitations]
-                if let (score, snippet) = keywordScore(terms: terms, in: fields, fullText: fields.joined(separator: " ")) {
-                    results.append(SearchResult(
-                        type: .worldResource,
-                        title: resource.name,
-                        snippet: snippet,
-                        score: score,
-                        worldResource: resource
-                    ))
-                }
-            }
-
-            for concept in world.concepts ?? [] {
-                let fields = [concept.name, concept.details, concept.category]
-                if let (score, snippet) = keywordScore(terms: terms, in: fields, fullText: fields.joined(separator: " ")) {
-                    results.append(SearchResult(
-                        type: .worldConcept,
-                        title: concept.name,
-                        snippet: snippet,
-                        score: score,
-                        worldConcept: concept
-                    ))
-                }
-            }
-
-            for structure in world.structures ?? [] {
-                let fields = [structure.name, structure.type, structure.details]
-                if let (score, snippet) = keywordScore(terms: terms, in: fields, fullText: fields.joined(separator: " ")) {
-                    results.append(SearchResult(
-                        type: .worldStructure,
-                        title: structure.name,
-                        snippet: snippet,
-                        score: score,
-                        worldStructure: structure
-                    ))
-                }
-            }
-
-            for meta in world.metaphysics ?? [] {
-                let fields = [meta.name, meta.details, meta.implications]
-                if let (score, snippet) = keywordScore(terms: terms, in: fields, fullText: fields.joined(separator: " ")) {
-                    results.append(SearchResult(
-                        type: .metaphysics,
-                        title: meta.name,
-                        snippet: snippet,
-                        score: score,
-                        worldMetaphysics: meta
-                    ))
-                }
-            }
-        }
-
-        return results.sorted { $0.score > $1.score }
     }
 
     // MARK: - Semantic Search (главы + персонажи)
@@ -359,41 +267,6 @@ final class EmbeddingService: ObservableObject {
         return merged.values.sorted { $0.score > $1.score }
     }
 
-    // MARK: - Keyword Scoring
-
-    /// Возвращает (score, snippet) если хотя бы один термин найден
-    private func keywordScore(terms: [String], in fields: [String], fullText: String) -> (Float, String)? {
-        let lowerFields = fields.map { $0.lowercased() }
-
-        var matchCount = 0
-        var totalWeight: Float = 0
-        var bestSnippet = ""
-
-        for term in terms {
-            for (i, field) in lowerFields.enumerated() {
-                if field.contains(term) {
-                    matchCount += 1
-                    // Первое поле (обычно название) весит больше
-                    totalWeight += i == 0 ? 2.0 : 1.0
-
-                    if bestSnippet.isEmpty {
-                        bestSnippet = makeSnippet(from: fields[i], query: term)
-                    }
-                }
-            }
-        }
-
-        guard matchCount > 0 else { return nil }
-
-        // Нормализуем score: совпадение в названии (вес 2) vs тексте (вес 1).
-        // Диапазон 0.3–0.95: title-only → ~0.3, полное покрытие → ~0.95.
-        let maxPossible = Float(terms.count) * 2.0   // лучший случай: все термины в названии
-        let normalized = min(totalWeight / maxPossible, 1.0)
-        let score = Float(0.30) + normalized * Float(0.65)
-
-        return (score, bestSnippet)
-    }
-
     // MARK: - Sentence-Aware Chunking with Overlap
 
     /// Public API: splits `text` into sentence-aware chunks with a small overlap between neighbors.
@@ -439,18 +312,5 @@ final class EmbeddingService: ObservableObject {
     private func cosineSimilarity(_ a: [Float], _ b: [Float]) -> Float {
         guard a.count == b.count else { return 0 }
         return zip(a, b).reduce(0) { $0 + $1.0 * $1.1 }
-    }
-
-    private func makeSnippet(from text: String, query: String) -> String {
-        let words = query.lowercased().components(separatedBy: .whitespaces)
-        let lower = text.lowercased()
-        for word in words {
-            if let range = lower.range(of: word) {
-                let start = lower.index(range.lowerBound, offsetBy: -60, limitedBy: lower.startIndex) ?? lower.startIndex
-                let end   = lower.index(range.upperBound, offsetBy: 80,  limitedBy: lower.endIndex)   ?? lower.endIndex
-                return "..." + String(text[start..<end]) + "..."
-            }
-        }
-        return String(text.prefix(120))
     }
 }

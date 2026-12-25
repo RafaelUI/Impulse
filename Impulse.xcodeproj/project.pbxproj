@@ -29,6 +29,7 @@
 		12AA06E12FF0000000000001 /* BookIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA06E02FF0000000000001 /* BookIndex.swift */; };
 		12AA06F12FF0000000000001 /* ModelCalibration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA06F02FF0000000000001 /* ModelCalibration.swift */; };
 		12AA07012FF0000000000001 /* PlaceSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA07002FF0000000000001 /* PlaceSearch.swift */; };
+		12AA0A012FF0000000000001 /* KeywordSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA0A002FF0000000000001 /* KeywordSearch.swift */; };
 		12AA07112FF0000000000001 /* TextScale.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA07102FF0000000000001 /* TextScale.swift */; };
 		12AA07212FF0000000000001 /* DocxBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA07202FF0000000000001 /* DocxBuilder.swift */; };
 		12AA07312FF0000000000001 /* OrphanSnapshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA07302FF0000000000001 /* OrphanSnapshots.swift */; };
@@ -70,6 +71,7 @@
 		12AA06E02FF0000000000001 /* BookIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookIndex.swift; sourceTree = "<group>"; };
 		12AA06F02FF0000000000001 /* ModelCalibration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelCalibration.swift; sourceTree = "<group>"; };
 		12AA07002FF0000000000001 /* PlaceSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSearch.swift; sourceTree = "<group>"; };
+		12AA0A002FF0000000000001 /* KeywordSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeywordSearch.swift; sourceTree = "<group>"; };
 		12AA07102FF0000000000001 /* TextScale.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextScale.swift; sourceTree = "<group>"; };
 		12AA07202FF0000000000001 /* DocxBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxBuilder.swift; sourceTree = "<group>"; };
 		12AA07302FF0000000000001 /* OrphanSnapshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrphanSnapshots.swift; sourceTree = "<group>"; };
@@ -157,6 +159,7 @@
 				12AA07202FF0000000000001 /* DocxBuilder.swift */,
 				12AA07302FF0000000000001 /* OrphanSnapshots.swift */,
 				12AA07002FF0000000000001 /* PlaceSearch.swift */,
+				12AA0A002FF0000000000001 /* KeywordSearch.swift */,
 				121342F02F50461200B85F30 /* DataBase.swift */,
 				1212476C2F5D61CC006EA54A /* ProjectSearchView.swift */,
 				121247A82F5EDA08006EA54A /* ExportService.swift */,
@@ -312,6 +315,7 @@
 				12AA07212FF0000000000001 /* DocxBuilder.swift in Sources */,
 				12AA07312FF0000000000001 /* OrphanSnapshots.swift in Sources */,
 				12AA07012FF0000000000001 /* PlaceSearch.swift in Sources */,
+				12AA0A012FF0000000000001 /* KeywordSearch.swift in Sources */,
 				1212476D2F5D61CC006EA54A /* ProjectSearchView.swift in Sources */,
 				124A08C62F547E0E0070504C /* Search.swift in Sources */,
 				121343052F505E8C00B85F30 /* ScreenplayWorkspaceView.swift in Sources */,

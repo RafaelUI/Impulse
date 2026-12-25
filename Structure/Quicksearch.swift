@@ -1,91 +1,96 @@
 import SwiftUI
 
-// MARK: - WorkspaceSearchBar
-// Переиспользуемый поиск. Написан один раз — вставляется в любой воркспейс.
+// MARK: - Быстрый поиск в тулбаре
 //
-// ИСПОЛЬЗОВАНИЕ (одна строка в любом воркспейсе):
-//
-//   WorkspaceSearchBar(project: project) { result in
-//       if let chapter = result.chapter { selectedChapter = chapter }
-//       if let char = result.character  { selectedCharacter = char }
-//   }
+// Ищет по словам, сразу и без модели. Если нужного нет, последняя строка открывает
+// раздел «Поиск» с тем же запросом — там поиск по смыслу.
 
 struct WorkspaceSearchBar: View {
     let project: WritingProject
-    /// Ограничить выдачу конкретными типами. Nil — все типы (поведение по умолчанию).
-    var allowedTypes: Set<SearchResultType>? = nil
+    var scope: SearchScope = .book
+    /// Перейти к поиску по смыслу с этим запросом.
+    let onDeepSearch: (String) -> Void
     let onSelect: (SearchResult) -> Void
 
-    @ObservedObject private var service = EmbeddingService.shared
     @State private var query = ""
     @State private var results: [SearchResult] = []
     @State private var isExpanded = false
+    /// Номер строки; строка после последнего результата — «Искать по смыслу».
+    @State private var selected = 0
     @State private var searchTask: Task<Void, Never>? = nil
     @FocusState private var isFocused: Bool
 
+    private static let limit = 12
+    private static let rowHeight: CGFloat = 48
+
     var body: some View {
-        VStack(spacing: 0) {
+        SearchField(prompt: "Search documents...", text: $query, isFocused: $isFocused,
+                    onMove: { selected = min(max(selected + $0, 0), results.count) },
+                    onSubmit: { choose(selected) },
+                    onClear: clear)
+            .onChange(of: query) { _, text in schedule(text) }
+            .onChange(of: isFocused) { _, focused in if !focused { isExpanded = false } }
+            .popover(isPresented: $isExpanded, arrowEdge: .bottom) { dropdown }
+    }
 
-            // ── Строка поиска ──────────────────────────────────────
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(isFocused ? Color("AccentColor") : Color("SecondaryText"))
-                    .font(.system(size: 14))
-                    .animation(.easeInOut(duration: 0.15), value: isFocused)
-
-                TextField("Search documents...", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 14))
-                    .focused($isFocused)
-                    .onSubmit { confirmFirst() }
-                    .onChange(of: query) { _, new in scheduleSearch(new) }
-
-                if !query.isEmpty {
-                    Button {
-                        clearSearch()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(Color("SecondaryText").opacity(0.5))
-                            .font(.system(size: 13))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 40)
-            .glassEffect(.impulse, in: .capsule)
-            .overlay(Capsule().stroke(Color("AccentColor").opacity(isFocused ? 0.35 : 0), lineWidth: 1))
-
-            // ── Выпадающие результаты ──────────────────────────────
-            .popover(isPresented: $isExpanded, arrowEdge: .bottom) {
-                let visible = Array(results.prefix(15))
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(visible, id: \.id) { result in
-                            SearchDropdownRow(result: result) {
-                                onSelect(result)
-                                clearSearch()
-                            }
-                            if result.id != visible.last?.id {
-                                Divider().padding(.leading, 50)
+    private var dropdown: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if results.isEmpty {
+                Text("Точных совпадений нет")
+                    .font(.callout)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                    .padding(.horizontal, Theme.Spacing.m)
+                    .frame(height: 36)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(results.enumerated()), id: \.element.id) { i, result in
+                                Button { choose(i) } label: {
+                                    ExactResultLabel(result: result, isHighlighted: selected == i)
+                                        .frame(height: Self.rowHeight - 14)
+                                        .listRowSelection(selected == i)
+                                }
+                                .buttonStyle(.plain)
+                                .onHover { if $0 { selected = i } }
                             }
                         }
                     }
+                    .frame(height: min(CGFloat(results.count), 8) * Self.rowHeight)
+                    .onChange(of: selected) { _, i in
+                        if results.indices.contains(i) { proxy.scrollTo(results[i].id) }
+                    }
                 }
-                .frame(width: 400, height: min(CGFloat(visible.count) * 56, 500))
             }
+
+            Divider().padding(.vertical, Theme.Spacing.xxs)
+
+            Button { choose(results.count) } label: {
+                HStack(spacing: Theme.Spacing.xs) {
+                    Image(systemName: "sparkle.magnifyingglass")
+                        .font(.callout)
+                        .frame(width: 20)
+                    Text("Искать по смыслу")
+                        .font(.body)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Theme.Palette.accent)
+                .listRowSelection(selected == results.count)
+            }
+            .buttonStyle(.plain)
+            .onHover { if $0 { selected = results.count } }
         }
-        // Закрытие при клике за пределами
-        .onChange(of: isFocused) { _, focused in
-            if !focused { isExpanded = false }
-        }
+        .padding(.vertical, Theme.Spacing.xs)
+        .frame(width: 380)
+        .background(Theme.Palette.background)
     }
 
-    // MARK: - Logic
+    // MARK: - Логика
 
-    private func scheduleSearch(_ text: String) {
+    private func schedule(_ text: String) {
         searchTask?.cancel()
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        guard text.count > 1 else {
             results = []
             isExpanded = false
             return
@@ -93,80 +98,32 @@ struct WorkspaceSearchBar: View {
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
-            // Тулбар-поиск — только по ключевым словам, быстро и без модели
-            var found = service.keywordSearch(query: text, in: project)
-            if let allowed = allowedTypes {
-                found = found.filter { allowed.contains($0.type) }
-            }
-            await MainActor.run {
-                results = found
-                isExpanded = !found.isEmpty
-            }
+            results = Array(EmbeddingService.shared
+                .keywordSearch(query: text, in: project, types: scope.keywordTypes).prefix(Self.limit))
+            selected = 0
+            isExpanded = true
         }
     }
 
-    private func confirmFirst() {
-        guard let first = results.first else { return }
-        onSelect(first)
-        clearSearch()
+    private func choose(_ i: Int) {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        // Нажали Return раньше, чем появились результаты
+        guard isExpanded else { schedule(query); return }
+        if results.indices.contains(i) {
+            guard results[i].isAlive else { schedule(query); return }
+            onSelect(results[i])
+        } else {
+            onDeepSearch(text)
+        }
+        clear()
     }
 
-    private func clearSearch() {
+    private func clear() {
+        searchTask?.cancel()
         query = ""
         results = []
         isExpanded = false
         isFocused = false
     }
 }
-
-// MARK: - Dropdown Row
-
-private struct SearchDropdownRow: View {
-    let result: SearchResult
-    let onTap: () -> Void
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color("AccentColor").opacity(0.10))
-                        .frame(width: 28, height: 28)
-                    Image(systemName: result.type.icon)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color("AccentColor"))
-                }
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(result.title)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Color("PrimaryText"))
-                        .lineLimit(1)
-                    if !result.snippet.isEmpty {
-                        Text(result.snippet)
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color("SecondaryText"))
-                            .lineLimit(1)
-                    }
-                }
-
-                Spacer()
-
-                Text(LocalizedStringKey(result.type.rawValue))
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color("AccentColor").opacity(0.6))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color("AccentColor").opacity(0.08), in: Capsule())
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(isHovered ? Color("AccentColor").opacity(0.06) : Color.clear)
-        .onHover { isHovered = $0 }
-    }
-}
-

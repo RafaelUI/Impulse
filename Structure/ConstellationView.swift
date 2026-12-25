@@ -1,611 +1,529 @@
 import SwiftUI
+import AppKit
 
-// MARK: - Hex Color
-
-private extension Color {
-    init(hex: String) {
-        var h = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        if h.count == 3 { h = h.map { "\($0)\($0)" }.joined() }
-        var int: UInt64 = 0
-        Scanner(string: h).scanHexInt64(&int)
-        self.init(
-            red:   Double((int >> 16) & 0xFF) / 255,
-            green: Double((int >>  8) & 0xFF) / 255,
-            blue:  Double( int        & 0xFF) / 255
-        )
-    }
-}
-
-// MARK: - Model
+// MARK: - Созвездие
+//
+// Запрос в центре, найденные места вокруг.
+//  • Чем ближе к центру, крупнее и ярче звезда, тем лучше совпадение.
+//  • Место на круге — глава, как на часах: первая сверху, дальше по кругу.
+//    Одинаковый запрос всегда даёт одинаковую картинку.
 
 struct ConstellationNode: Identifiable, Equatable {
     let id: UUID
-    let chapter: String
-    /// Подпись под планетой. nil — название главы.
-    var label: String? = nil
-    let score: Float
-    let snippet: String
-    let type: SearchResultType
-    /// Длина полоски 0...1. nil — взять score.
-    var strength: Float? = nil
-    /// Уверенность 0...1, что это нужное место. score — косинус, он только для рисунка.
-    var confidence: Float? = nil
-    var position: CGPoint = .zero
+    let label: String
+    /// Близость к запросу 0...1.
+    let closeness: Double
+    /// Место в книге. nil — звёзды просто расходятся по кругу.
+    var position: BookPosition? = nil
 
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
 }
 
-// MARK: - Orbital Layout
+// MARK: - Раскладка
 
-private let kMaxOrbit: CGFloat = 220
-private let kMinOrbit: CGFloat = 50
+struct ConstellationLayout {
 
-// Пороги оформления под оценки harrier-270m-lit: верные ответы обычно 0.3–0.6,
-// посторонние запросы почти всегда ниже 0.2.
-private let kWeakScore: Float = 0.3     // ниже — толстый контур, «слабое совпадение»
-private let kEdgeScore: Float = 0.4     // выше — линия к запросу
-private let kGlowScore: Float = 0.5     // выше — свечение
-
-private func orbitalLayout(nodes: [ConstellationNode]) -> [ConstellationNode] {
-    guard !nodes.isEmpty else { return [] }
-    var pts = nodes
-    let n    = pts.count
-    let minD: CGFloat = 52
-
-    for i in 0 ..< n {
-        let base   = CGFloat(Double(i) / Double(n) * .pi * 2)
-        let jitter = CGFloat(Double.random(in: -0.4 ... 0.4))
-        let radius = (1.0 - CGFloat(pts[i].score)) * kMaxOrbit + kMinOrbit
-        pts[i].position = CGPoint(x: cos(base + jitter) * radius,
-                                  y: sin(base + jitter) * radius)
+    struct Star: Identifiable {
+        let node: ConstellationNode
+        let center: CGPoint
+        let radius: CGFloat
+        /// Центр подписи. nil — свободного места не нашлось, подпись видна только при наведении.
+        var label: CGPoint? = nil
+        var id: UUID { node.id }
     }
 
-    for _ in 0 ..< 60 {
-        for i in 0 ..< n {
-            for j in (i + 1) ..< n {
-                let dx = pts[i].position.x - pts[j].position.x
-                let dy = pts[i].position.y - pts[j].position.y
-                let d  = max(hypot(dx, dy), 0.01)
-                guard d < minD else { continue }
-                let push = (minD - d) * 0.5
-                let nx = dx / d * push, ny = dy / d * push
-                pts[i].position.x += nx; pts[i].position.y += ny
-                pts[j].position.x -= nx; pts[j].position.y -= ny
+    struct Tick: Identifiable {
+        let id: Int
+        /// Границы главы на круге.
+        let start: Double
+        let end: Double
+        /// Подписан ли номер: когда глав много, видны не все.
+        let isNumbered: Bool
+        var middle: Double { (start + end) / 2 }
+    }
+
+    static let ring: CGFloat = 195
+    static let rim: CGFloat = 211
+    static let extent: CGFloat = 232
+    static let nearest: CGFloat = 58
+    static let farthest: CGFloat = 180
+    private static let maxLabels = 6
+
+    let stars: [Star]
+    let ticks: [Tick]
+
+    static let empty = ConstellationLayout(stars: [], ticks: [])
+
+    private init(stars: [Star], ticks: [Tick]) {
+        self.stars = stars
+        self.ticks = ticks
+    }
+
+    /// `nodes` — лучшие первыми. `labelSize` — размер подписи в координатах созвездия.
+    init(_ nodes: [ConstellationNode], labelSize: (String) -> CGSize) {
+        let count = nodes.compactMap { $0.position?.count }.max() ?? 0
+        let ticks = Self.ticks(count)
+        var angles = nodes.enumerated().map { i, node in
+            Self.angle(node.position) ?? -.pi / 2 + Double(i) / Double(nodes.count) * 2 * .pi
+        }
+        let distances = nodes.map { Self.farthest - CGFloat($0.closeness) * (Self.farthest - Self.nearest) }
+        let radii = nodes.map { 4.5 + CGFloat($0.closeness) * 8 }
+
+        // Соседей раздвигаем только по кругу: расстояние до центра — это близость, его не трогаем
+        for _ in 0 ..< 60 {
+            var moved = false
+            for i in nodes.indices {
+                for j in nodes.indices where j > i {
+                    let a = Self.point(angles[i], distances[i]), b = Self.point(angles[j], distances[j])
+                    let need = radii[i] + radii[j] + 9
+                    let gap = hypot(a.x - b.x, a.y - b.y)
+                    guard gap < need else { continue }
+                    var turn = (angles[j] - angles[i]).truncatingRemainder(dividingBy: 2 * .pi)
+                    if turn > .pi { turn -= 2 * .pi } else if turn < -.pi { turn += 2 * .pi }
+                    let step = Double((need - gap) / 2 / min(distances[i], distances[j])) * (turn < 0 ? -1 : 1)
+                    angles[i] -= step
+                    angles[j] += step
+                    moved = true
+                }
+            }
+            if !moved { break }
+        }
+
+        var stars = nodes.indices.map {
+            Star(node: nodes[$0], center: Self.point(angles[$0], distances[$0]), radius: radii[$0])
+        }
+        Self.placeLabels(&stars, ticks: ticks, labelSize: labelSize)
+        self.stars = stars
+        self.ticks = ticks
+    }
+
+    /// Подписи лучших звёзд — там, где они не задевают ни звёзды, ни другие подписи.
+    private static func placeLabels(_ stars: inout [Star], ticks: [Tick], labelSize: (String) -> CGSize) {
+        var taken = stars.map { box($0.center, $0.radius + 2) } + [box(.zero, 26)]
+        taken += ticks.filter(\.isNumbered).map { box(point($0.middle, rim), 8) }
+        var placed = 0
+        for i in stars.indices where placed < maxLabels {
+            let star = stars[i], size = labelSize(star.node.label)
+            let dy = star.radius + 4 + size.height / 2, dx = star.radius + 5 + size.width / 2
+            let options = [CGPoint(x: 0, y: dy), CGPoint(x: 0, y: -dy), CGPoint(x: dx, y: 0), CGPoint(x: -dx, y: 0)]
+            for option in options {
+                let center = CGPoint(x: star.center.x + option.x, y: star.center.y + option.y)
+                let rect = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
+                                  width: size.width, height: size.height)
+                guard !taken.contains(where: { $0.intersects(rect) }) else { continue }
+                stars[i].label = center
+                taken.append(rect.insetBy(dx: -4, dy: -1))
+                placed += 1
+                break
             }
         }
     }
-    return pts
+
+    private static func ticks(_ count: Int) -> [Tick] {
+        guard count > 1 else { return [] }
+        let step = [1, 2, 5, 10, 20, 50, 100, 200, 500].first { count / $0 <= 24 } ?? count
+        return (0 ..< count).map { i in
+            Tick(id: i, start: angle(i, 0, count), end: angle(i, 1, count),
+                 isNumbered: step == 1 || (i + 1) % step == 0)
+        }
+    }
+
+    private static func angle(_ position: BookPosition?) -> Double? {
+        guard let position, position.count > 0 else { return nil }
+        return angle(position.unit, position.share, position.count)
+    }
+
+    private static func angle(_ unit: Int, _ share: Double, _ count: Int) -> Double {
+        -.pi / 2 + (Double(unit) + share) / Double(count) * 2 * .pi
+    }
+
+    static func point(_ angle: Double, _ distance: CGFloat) -> CGPoint {
+        CGPoint(x: cos(angle) * distance, y: sin(angle) * distance)
+    }
+
+    static func box(_ center: CGPoint, _ r: CGFloat) -> CGRect {
+        CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+    }
+}
+
+// MARK: - Плавное выделение
+
+/// Насколько выделен каждый элемент, 0...1. Прежний гаснет, пока новый разгорается,
+/// а прерванный на полпути продолжает с того же места.
+struct HighlightLevels<Key: Hashable> {
+    static var duration: Double { 0.22 }
+
+    private struct Change {
+        let from: Double
+        let to: Double
+        let start: Double
+    }
+
+    private var changes: [Key: Change] = [:]
+
+    /// Элементы, которые ещё хоть немного выделены.
+    var keys: [Key] { Array(changes.keys) }
+
+    func level(_ key: Key, at t: Double) -> Double {
+        guard let change = changes[key] else { return 0 }
+        let x = min(max((t - change.start) / Self.duration, 0), 1)
+        return change.from + (change.to - change.from) * x * x * (3 - 2 * x)
+    }
+
+    mutating func select(_ key: Key?, at t: Double, animated: Bool) {
+        changes = changes.filter { $0.value.to > 0 || t - $0.value.start < Self.duration }
+        let start = animated ? t : t - Self.duration
+        for (old, change) in changes where old != key && change.to > 0 {
+            changes[old] = Change(from: level(old, at: t), to: 0, start: start)
+        }
+        if let key, changes[key]?.to != 1 {
+            changes[key] = Change(from: level(key, at: t), to: 1, start: start)
+        }
+    }
 }
 
 // MARK: - ConstellationView
 
 struct ConstellationView: View {
-    let query: String
     let nodes: [ConstellationNode]
-    /// 0…1 fraction of LM processing complete. Default 1.0 = time-only gating.
-    var processingProgress: Float = 1.0
+    /// Есть ли запрос: от этого зажигается центр.
+    let isActive: Bool
+    /// Идёт поиск; `progress` — какая часть книги уже просмотрена.
     var isProcessing: Bool = false
-    var onSelect: (ConstellationNode) -> Void = { _ in }
+    var progress: Double = 1
+    /// Звезда под курсором или строка списка, на которую навели.
+    var highlighted: UUID? = nil
+    var onHover: (UUID?) -> Void = { _ in }
+    var onSelect: (UUID) -> Void = { _ in }
 
-    @State private var panOffset: CGSize = .zero
-    @State private var dragBase:  CGSize = .zero
-    @State private var scale:     CGFloat = 1.3
-    @State private var scaleBase: CGFloat = 1.3
-
-    @State private var laid:             [ConstellationNode] = []
-    @State private var viewSize:         CGSize = .zero
-    @State private var hoveredID:        UUID?  = nil
-    @State private var appeared:         Bool   = false
-    @State private var animStart:        Double = 0
-
-    @State private var queryActive:      Bool   = false
-    @State private var queryLitAt:       Double = 0
-    @State private var queryLightTask:   Task<Void, Never>? = nil
-
-    private struct Launch: Equatable {
-        let litAt: Double
-        let isProcessing: Bool
+    private enum Phase: Equatable {
+        case still
+        case flying(since: Double)
+        case returning(since: Double)
     }
 
-    // Return animation (planets fly back to centre)
-    @State private var isReturning:  Bool   = false
-    @State private var returnStart:  Double = 0
-    @State private var returnTask:   Task<Void, Never>? = nil
-    @State private var returnNodes:  [ConstellationNode] = []  // snapshot for return draw
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    // Планеты разлетаются — нужна полная частота кадров
-    @State private var isFlying:     Bool   = false
-    @State private var flightTask:   Task<Void, Never>? = nil
+    @State private var layout = ConstellationLayout.empty
+    @State private var phase: Phase = .still
+    @State private var phaseTask: Task<Void, Never>? = nil
+    @State private var activeSince: Double = 0
+    @State private var hovered: UUID? = nil
 
-    /// Полёт планет — на частоте экрана, спокойная пульсация — 30 кадров в секунду.
-    private var frameInterval: Double? { isFlying || isReturning ? nil : 1.0 / 30.0 }
-    /// Без запроса картинка неподвижна — перерисовывать её незачем.
-    private var isStill: Bool { !queryActive && !appeared && !isReturning && !isFlying }
+    // Глава отдельно от звезды: при переходе между звёздами одной главы дуга стоит на месте
+    @State private var starLevels = HighlightLevels<UUID>()
+    @State private var chapterLevels = HighlightLevels<Int>()
+    @State private var isHighlighting = false
+    @State private var highlightTask: Task<Void, Never>? = nil
 
-    // MARK: Body
+    @State private var pan: CGSize = .zero
+    @State private var panBase: CGSize = .zero
+    @State private var zoom: CGFloat = 1
+    @State private var zoomBase: CGFloat = 1
+
+    private static let flight = 0.55, stagger = 0.045
+    private static let comeback = 0.3, comebackStagger = 0.02
+
+    private var isMoved: Bool { pan != .zero || zoom != 1 }
 
     var body: some View {
         GeometryReader { geo in
-            ZStack {
-                Color("PrimaryAccent").ignoresSafeArea()
-
-                TimelineView(.animation(minimumInterval: frameInterval, paused: isStill)) { tl in
-                    Canvas { ctx, sz in
-                        let t = tl.date.timeIntervalSinceReferenceDate
-                        viewport(&ctx, size: sz)
-                        rings(&ctx)
-                        edges(&ctx, t: t)
-                        resultNodes(&ctx, t: t)
-                        queryNode(&ctx, t: t)
-                    }
-                    .onContinuousHover(perform: onHover)
+            let fit = Self.fit(geo.size)
+            TimelineView(.animation(minimumInterval: phase == .still && !isHighlighting ? 1.0 / 30 : nil,
+                                    paused: !isActive && phase == .still && !isHighlighting)) { timeline in
+                Canvas { ctx, size in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    ctx.translateBy(x: size.width / 2 + pan.width, y: size.height / 2 + pan.height)
+                    ctx.scaleBy(x: fit * zoom, y: fit * zoom)
+                    drawRings(ctx, t: t, fit: fit)
+                    drawBeam(ctx, t: t)
+                    drawQuery(ctx, t: t)
+                    drawStars(ctx, t: t, fit: fit)
                 }
-
-                if let hid = hoveredID,
-                   let node = laid.first(where: { $0.id == hid }) {
-                    ConstellationTooltip(node: node,
-                                         isBest: nodes.max { $0.score < $1.score }?.id == hid)
-                        .position(tooltipPos(node.position))
-                        .allowsHitTesting(false)
-                        .animation(.spring(duration: 0.16), value: hoveredID)
-                        .zIndex(10)
-                }
+                .onContinuousHover { hover($0, size: geo.size) }
             }
-            .onAppear {
-                viewSize = geo.size
-                relayout(geo.size)
-                // Вылет планет запускает .task ниже, не здесь
-            }
-            .onChange(of: geo.size) { _, s in
-                viewSize = s
-                relayout(s)
-            }
-            .onChange(of: nodes) { _, _ in
-                relayout(viewSize)
-                // startAnimation deferred until queryNode is fully lit
-            }
-            // Планеты вылетают, когда запрос зажёгся И поиск закончился — в любом порядке.
-            // Задача перезапускается при изменении любого из условий, поэтому всегда видит
-            // их свежие значения. Новый запрос гасит точку и тем самым отменяет вылет.
-            .task(id: Launch(litAt: queryActive ? queryLitAt : 0, isProcessing: isProcessing)) {
-                guard queryActive, queryLitAt > 0, !isProcessing else { return }
-                // 2 с точка разгорается, ещё 1 с пульсирует
-                let elapsed = Date().timeIntervalSinceReferenceDate - queryLitAt
-                try? await Task.sleep(for: .seconds(max(0, 2.0 - elapsed) + 1.0))
-                guard !Task.isCancelled else { return }
-                startAnimation()
-            }
-            .onChange(of: query) { _, new in
-                queryLightTask?.cancel()
-                let trimmed = new.trimmingCharacters(in: .whitespaces)
-
-                // Обратная анимация только если планеты сейчас видны.
-                // Если уже идёт возврат (isReturning) — не перезапускаем, даём доиграть.
-                if appeared {
-                    startReturn()
-                }
-
-                // Точка всегда гаснет при смене / очистке запроса
-                queryActive = false
-                queryLitAt  = 0
-
-                guard !trimmed.isEmpty else { return }
-
-                queryLightTask = Task {
-                    try? await Task.sleep(for: .seconds(1))
-                    guard !Task.isCancelled else { return }
-                    await MainActor.run {
-                        queryLitAt  = Date().timeIntervalSinceReferenceDate
-                        queryActive = true
-                    }
-                }
-            }
-        }
-        .gesture(
-            DragGesture(minimumDistance: 4)
-                .onChanged { v in
-                    panOffset = CGSize(
-                        width:  dragBase.width  + v.translation.width,
-                        height: dragBase.height + v.translation.height
-                    )
-                }
-                .onEnded { v in
-                    dragBase = CGSize(
-                        width:  dragBase.width  + v.translation.width,
-                        height: dragBase.height + v.translation.height
-                    )
-                    panOffset = dragBase
-                }
-        )
-        .simultaneousGesture(
-            MagnifyGesture()
-                .onChanged { v in scale = min(max(scaleBase * v.magnification, 0.25), 4.0) }
-                .onEnded   { _ in scaleBase = scale }
-        )
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                guard let hid = hoveredID,
-                      let hit = laid.first(where: { $0.id == hid }) else { return }
-                onSelect(hit)
-            }
-        )
-        .clipped()
-    }
-
-    // MARK: - Animation
-
-    private func startAnimation() {
-        // Если шла обратная анимация — прерываем её
-        returnTask?.cancel()
-        isReturning = false
-        returnStart = 0
-        returnNodes = []
-
-        appeared  = false
-        animStart = 0
-        isFlying  = true
-        flightTask?.cancel()
-        flightTask = Task {
-            await Task.yield()
-            animStart = Date().timeIntervalSinceReferenceDate
-            appeared  = true
-            // Последняя планета стартует через 0.06 с × номер и летит 0.6 с.
-            while !Task.isCancelled,
-                  Date().timeIntervalSinceReferenceDate - animStart < 0.8 + Double(laid.count) * 0.06 {
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-            guard !Task.isCancelled else { return }
-            isFlying = false
-        }
-    }
-
-    // Запускает анимацию возврата планет к центральной точке.
-    // Вызывать только когда appeared=true.
-    private func startReturn() {
-        returnTask?.cancel()
-        returnNodes = laid  // снимок позиций на момент старта
-        isReturning = true
-        returnStart = Date().timeIntervalSinceReferenceDate
-        appeared    = false
-        animStart   = 0
-
-        let duration = 0.4 + Double(returnNodes.count) * 0.03
-        returnTask = Task {
-            try? await Task.sleep(for: .seconds(duration))
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                isReturning = false
-                returnStart = 0
-                returnNodes = []
-                // laid не трогаем — к этому моменту там уже могут быть новые результаты
-            }
-        }
-    }
-
-    // MARK: - Viewport
-
-    private func viewport(_ ctx: inout GraphicsContext, size: CGSize) {
-        ctx.translateBy(
-            x: size.width  / 2 + panOffset.width,
-            y: size.height / 2 + panOffset.height
-        )
-        ctx.scaleBy(x: scale, y: scale)
-    }
-
-    // MARK: - Draw: Rings (70 % ≈ "близко", 90 % ≈ "далеко")
-
-    private func rings(_ ctx: inout GraphicsContext) {
-        let total = kMaxOrbit + kMinOrbit
-        for f in [CGFloat(0.70), CGFloat(0.90)] {
-            let r = total * f
-            ctx.stroke(
-                Path(ellipseIn: CGRect(x: -r, y: -r, width: r * 2, height: r * 2)),
-                with: .color(Color("SecondaryText").opacity(0.12)),
-                style: StrokeStyle(lineWidth: 0.5, dash: [4, 10])
+            .pointerStyle(hovered == nil ? nil : .link)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { pan = panBase + $0.translation }
+                    .onEnded { _ in panBase = pan }
             )
-        }
-    }
-
-    // MARK: - Draw: Edges
-
-    private func edges(_ ctx: inout GraphicsContext, t: Double) {
-        // Обратная анимация
-        if isReturning, returnStart > 0 {
-            let prog = CGFloat(min((t - returnStart) / 0.3, 1.0))
-            for n in returnNodes where n.score > kEdgeScore {
-                let end = CGPoint(x: n.position.x * (1 - prog), y: n.position.y * (1 - prog))
-                var p = Path(); p.move(to: .zero); p.addLine(to: end)
-                ctx.stroke(p,
-                    with: .color(nodeColor(for: n.type).opacity(Double(n.score) * 0.38 * Double(1 - prog))),
-                    style: StrokeStyle(lineWidth: 0.6))
+            .simultaneousGesture(
+                MagnifyGesture()
+                    .onChanged { zoom = min(max(zoomBase * $0.magnification, 0.4), 4) }
+                    .onEnded { _ in zoomBase = zoom }
+            )
+            .simultaneousGesture(TapGesture().onEnded { if let hovered { onSelect(hovered) } })
+            .onAppear { layout = makeLayout(nodes, fit: fit) }
+            .onChange(of: fit) { _, fit in if phase == .still { layout = makeLayout(nodes, fit: fit) } }
+            .onChange(of: nodes) { _, new in show(new, fit: fit) }
+            .onChange(of: highlighted) { _, id in highlight(id) }
+            .onChange(of: isActive, initial: true) { _, active in
+                activeSince = active ? Date().timeIntervalSinceReferenceDate : 0
             }
-            return
         }
-
-        guard appeared, animStart > 0 else { return }
-        let elapsed = t - animStart
-
-        for (i, n) in laid.enumerated() where n.score > kEdgeScore {
-            let delay    = Double(i) * 0.06
-            let prog     = CGFloat(springEase(max(0, elapsed - delay) / 0.6))
-            guard prog > 0.05 else { continue }
-            let end = CGPoint(x: n.position.x * prog, y: n.position.y * prog)
-            var p = Path(); p.move(to: .zero); p.addLine(to: end)
-            ctx.stroke(p,
-                with: .color(nodeColor(for: n.type).opacity(Double(n.score) * 0.38 * Double(min(prog, 1)))),
-                style: StrokeStyle(lineWidth: 0.6))
-        }
-    }
-
-    // MARK: - Draw: Result Nodes
-
-    private func resultNodes(_ ctx: inout GraphicsContext, t: Double) {
-        // Обратная анимация — планеты летят к центру
-        if isReturning, returnStart > 0 {
-            let elapsed = t - returnStart
-            let count = returnNodes.count
-            for (i, n) in returnNodes.enumerated() {
-                // Внешние планеты летят первыми (обратный порядок)
-                let ri    = count - 1 - i
-                let delay = Double(ri) * 0.03
-                let prog  = CGFloat(min(springEase(max(0, elapsed - delay) / 0.35), 1.0))
-                let fade  = 1.0 - prog
-                guard fade > 0.01 else { continue }
-                let pos  = CGPoint(x: n.position.x * (1 - prog), y: n.position.y * (1 - prog))
-                let r    = nodeR(n.score)
-                let col  = nodeColor(for: n.type)
-                ctx.fill(Path(ellipseIn: box(pos, r)),
-                    with: .color(col.opacity(0.85 * Double(fade))))
-                ctx.stroke(Path(ellipseIn: box(pos, r)),
-                    with: .color(.white.opacity(0.18 * Double(fade))), lineWidth: 0.75)
-                if fade > 0.4 {
-                    ctx.draw(
-                        Text(n.label ?? n.chapter)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.72 * Double(fade))),
-                        at: CGPoint(x: pos.x, y: pos.y + r + 11))
+        .clipped()
+        .overlay(alignment: .bottomTrailing) {
+            if isMoved {
+                Button {
+                    withAnimation(.spring(duration: 0.35)) { pan = .zero; zoom = 1 }
+                    panBase = .zero
+                    zoomBase = 1
+                } label: {
+                    Text("Показать всё")
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .padding(.horizontal, Theme.Spacing.s)
+                        .frame(height: 30)
                 }
+                .buttonStyle(GlassCapsuleButtonStyle())
+                .padding(Theme.Spacing.m)
             }
-            return
         }
+        // Всё то же самое есть в списке слева
+        .accessibilityHidden(true)
+    }
 
-        guard appeared, animStart > 0 else { return }
-        let elapsed = t - animStart
+    // MARK: Раскладка и полёт
 
-        for (i, n) in laid.enumerated() {
-            let delay   = Double(i) * 0.06
-            let rawProg = CGFloat(springEase(max(0, elapsed - delay) / 0.6))
-            guard rawProg > 0.01 else { continue }
+    /// Круг занимает всё свободное место.
+    private static func fit(_ size: CGSize) -> CGFloat {
+        min(max(min(size.width, size.height) / 2 / ConstellationLayout.extent, 0.5), 1.8)
+    }
 
-            let fadeIn = CGFloat(min(max(0, elapsed - delay) / 0.2, 1.0))
-            let pos    = CGPoint(x: n.position.x * rawProg, y: n.position.y * rawProg)
-            let baseR  = nodeR(n.score)
-            let r      = baseR * (0.3 + 0.7 * min(rawProg, 1.0))
-            let col    = nodeColor(for: n.type)
-            let hov    = n.id == hoveredID
+    /// Подписи одного размера на экране при любой величине окна.
+    private static func fontSize(_ fit: CGFloat) -> CGFloat { 12 / fit }
 
-            // Glow: only for strong matches
-            if n.score > kGlowScore {
-                var gc = ctx
-                gc.addFilter(.blur(radius: 9))
-                gc.fill(Path(ellipseIn: box(pos, r * 2.2)),
-                    with: .color(col.opacity(Double(n.score) * 0.25 * Double(fadeIn))))
-            }
+    private func makeLayout(_ nodes: [ConstellationNode], fit: CGFloat) -> ConstellationLayout {
+        let font = NSFont.systemFont(ofSize: Self.fontSize(fit), weight: .medium)
+        return ConstellationLayout(nodes) { ($0 as NSString).size(withAttributes: [.font: font]) }
+    }
 
-            // Hover ring
-            if hov {
-                var hc = ctx
-                hc.addFilter(.blur(radius: 4))
-                hc.stroke(Path(ellipseIn: box(pos, r + 6)),
-                    with: .color(.white.opacity(0.45)), lineWidth: 1.5)
-            }
-
-            ctx.fill(Path(ellipseIn: box(pos, r)),
-                with: .color(col.opacity((hov ? 1.0 : 0.85) * Double(fadeIn))))
-
-            // Low-score nodes: thicker outline, no fill glow
-            let strokeOpacity = n.score < kWeakScore
-                ? 0.32 * Double(fadeIn)
-                : (hov ? 0.65 : 0.18) * Double(fadeIn)
-            ctx.stroke(Path(ellipseIn: box(pos, r)),
-                with: .color(.white.opacity(strokeOpacity)),
-                lineWidth: hov ? 1.5 : (n.score < kWeakScore ? 1.0 : 0.75))
-
-            // Label fades in during final third of animation
-            if rawProg > 0.65 {
-                let lf = Double(min((rawProg - 0.65) / 0.35, 1.0)) * Double(fadeIn)
-                ctx.draw(
-                    Text(n.label ?? n.chapter)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.72 * lf)),
-                    at: CGPoint(x: pos.x, y: pos.y + r + 11))
-            }
+    private func show(_ new: [ConstellationNode], fit: CGFloat) {
+        phaseTask?.cancel()
+        hovered = nil
+        let now = Date().timeIntervalSinceReferenceDate
+        if new.isEmpty {
+            guard !layout.stars.isEmpty, !reduceMotion else { layout = .empty; phase = .still; return }
+            // Уже летят к центру — пусть долетают
+            if case .returning = phase {} else { phase = .returning(since: now) }
+            run(Self.comeback + Double(layout.stars.count) * Self.comebackStagger) { layout = .empty }
+        } else {
+            layout = makeLayout(new, fit: fit)
+            guard !reduceMotion else { phase = .still; return }
+            phase = .flying(since: now)
+            run(Self.flight + Double(new.count) * Self.stagger) {}
         }
     }
 
-    // MARK: - Draw: Query Node
-
-    private func queryNode(_ ctx: inout GraphicsContext, t: Double) {
-        // brightness = min(LM progress, elapsed/2s) → can't exceed either gate
-        let brightness: CGFloat = {
-            guard queryActive, queryLitAt > 0 else { return 0 }
-            let timeFrac = CGFloat(min((t - queryLitAt) / 2.0, 1.0))
-            let progFrac = CGFloat(processingProgress)
-            return min(timeFrac, progFrac)
-        }()
-
-        // Dim state — static muted dot
-        if brightness < 0.01 {
-            ctx.fill(Path(ellipseIn: box(.zero, 12)),
-                with: .color(Color("AccentColor").opacity(0.18)))
-            ctx.stroke(Path(ellipseIn: box(.zero, 12)),
-                with: .color(.white.opacity(0.10)), lineWidth: 1)
-            return
+    private func highlight(_ id: UUID?) {
+        let now = Date().timeIntervalSinceReferenceDate
+        starLevels.select(id, at: now, animated: !reduceMotion)
+        chapterLevels.select(layout.stars.first { $0.id == id }?.node.position?.unit, at: now, animated: !reduceMotion)
+        isHighlighting = true
+        highlightTask?.cancel()
+        highlightTask = Task {
+            try? await Task.sleep(for: .seconds(HighlightLevels<UUID>.duration + 0.05))
+            guard !Task.isCancelled else { return }
+            isHighlighting = false
         }
-
-        // Pulse only once fully lit; scales with brightness so it fades in
-        let pulse = CGFloat(sin(t * 2.0) * 0.5 + 0.5) * brightness
-        // Core radius expands from 12 (dim) outward as brightness grows
-        let qr: CGFloat = 12 + brightness * (2 + pulse * 5)
-
-        // Outer glow — expands outward from the dim dot radius
-        var gc1 = ctx
-        gc1.addFilter(.blur(radius: 10))
-        gc1.fill(Path(ellipseIn: box(.zero, 12 + brightness * (qr * 3 - 12))),
-            with: .color(Color("AccentColor").opacity((0.15 + Double(pulse) * 0.05) * Double(brightness))))
-
-        // Inner glow
-        var gc2 = ctx
-        gc2.addFilter(.blur(radius: 5))
-        gc2.fill(Path(ellipseIn: box(.zero, 12 + brightness * (qr * 1.5 - 12))),
-            with: .color(Color("AccentColor").opacity((0.35 + Double(pulse) * 0.10) * Double(brightness))))
-
-        // Core
-        ctx.fill(Path(ellipseIn: box(.zero, qr)),
-            with: .color(Color("AccentColor").opacity(0.2 + 0.8 * Double(brightness))))
-        ctx.stroke(Path(ellipseIn: box(.zero, qr)),
-            with: .color(.white.opacity(0.5 * Double(brightness))), lineWidth: 1.5)
     }
 
-    // MARK: - Layout
-
-    private func relayout(_ size: CGSize) {
-        guard !nodes.isEmpty else { laid = []; return }
-        laid = orbitalLayout(nodes: nodes)
+    private func run(_ duration: Double, then finish: @escaping () -> Void) {
+        phaseTask = Task {
+            try? await Task.sleep(for: .seconds(duration + 0.05))
+            guard !Task.isCancelled else { return }
+            finish()
+            phase = .still
+        }
     }
 
-    // MARK: - Hover
-
-    private func onHover(_ phase: HoverPhase) {
+    /// Какую часть пути от центра прошла звезда и насколько она видна.
+    private func flight(_ i: Int, t: Double) -> (path: CGFloat, opacity: Double) {
         switch phase {
-        case .active(let loc):
-            let w   = viewToWorld(loc)
-            // Пока планеты не вылетели, подсказывать нечего
-            let hit = !appeared ? nil : laid.first { hypot($0.position.x - w.x, $0.position.y - w.y) < nodeR($0.score) + 12 }
-            withAnimation(.easeInOut(duration: 0.1)) { hoveredID = hit?.id }
-        case .ended:
-            withAnimation(.easeOut(duration: 0.2)) { hoveredID = nil }
+        case .still:
+            return (1, 1)
+        case .flying(let start):
+            let time = t - start - Double(i) * Self.stagger
+            return (spring(time / Self.flight), min(max(time / 0.2, 0), 1))
+        case .returning(let start):
+            // Дальние улетают первыми
+            let time = t - start - Double(layout.stars.count - 1 - i) * Self.comebackStagger
+            let path = 1 - min(max(time / Self.comeback, 0), 1)
+            return (CGFloat(path * path), path)
         }
     }
 
-    // MARK: - Coordinates
-
-    private func viewToWorld(_ pt: CGPoint) -> CGPoint {
-        let cx = viewSize.width  / 2 + panOffset.width
-        let cy = viewSize.height / 2 + panOffset.height
-        return CGPoint(x: (pt.x - cx) / scale, y: (pt.y - cy) / scale)
+    /// Плавный выход с лёгким перелётом.
+    private func spring(_ x: Double) -> CGFloat {
+        let x = min(max(x, 0), 1)
+        return CGFloat(1 - pow(1 - x, 3) + sin(x * .pi) * 0.1)
     }
 
-    private func worldToView(_ pt: CGPoint) -> CGPoint {
-        CGPoint(
-            x: pt.x * scale + viewSize.width  / 2 + panOffset.width,
-            y: pt.y * scale + viewSize.height / 2 + panOffset.height
-        )
+    // MARK: Рисунок
+
+    private func drawRings(_ ctx: GraphicsContext, t: Double, fit: CGFloat) {
+        let ring = ConstellationLayout.ring
+        for r in [ring * 0.36, ring * 0.66] {
+            ctx.stroke(Path(ellipseIn: ConstellationLayout.box(.zero, r)),
+                       with: .color(Theme.Palette.textSecondary.opacity(0.16)),
+                       style: StrokeStyle(lineWidth: 0.6, dash: [3, 7]))
+        }
+        ctx.stroke(Path(ellipseIn: ConstellationLayout.box(.zero, ring)),
+                   with: .color(Theme.Palette.border), lineWidth: 0.8)
+
+        guard !layout.ticks.isEmpty else { return }
+        let visible: Double = if case .returning = phase { 0.4 } else { 1 }
+        let chapters = chapterLevels.keys.filter(layout.ticks.indices.contains)
+            .map { (tick: layout.ticks[$0], level: chapterLevels.level($0, at: t)) }
+            .filter { $0.level > 0.01 }
+        if layout.ticks.count <= 60 {
+            var marks = Path()
+            for tick in layout.ticks {
+                marks.move(to: ConstellationLayout.point(tick.start, ring - 4))
+                marks.addLine(to: ConstellationLayout.point(tick.start, ring + 4))
+            }
+            ctx.stroke(marks, with: .color(Theme.Palette.textSecondary.opacity(0.45 * visible)), lineWidth: 0.8)
+        }
+        // Дуга главы раскрывается от середины
+        for (tick, level) in chapters {
+            let half = (tick.end - tick.start) / 2 * level
+            var arc = Path()
+            arc.addArc(center: .zero, radius: ring, startAngle: .radians(tick.middle - half),
+                       endAngle: .radians(tick.middle + half), clockwise: false)
+            ctx.stroke(arc, with: .color(Theme.Palette.accent.opacity(level)), lineWidth: 1.6)
+        }
+
+        func number(_ tick: ConstellationLayout.Tick, _ color: Color, _ weight: Font.Weight) {
+            ctx.draw(
+                Text(verbatim: "\(tick.id + 1)")
+                    .font(.system(size: Self.fontSize(fit) * 0.92, weight: weight).monospacedDigit())
+                    .foregroundStyle(color),
+                at: ConstellationLayout.point(tick.middle, ConstellationLayout.rim))
+        }
+        for tick in layout.ticks where tick.isNumbered {
+            // Уступает место номеру выделенной главы — своему золотому или соседнему
+            let spot = ConstellationLayout.point(tick.middle, ConstellationLayout.rim)
+            let hidden = chapters.filter {
+                let other = ConstellationLayout.point($0.tick.middle, ConstellationLayout.rim)
+                return $0.tick.id == tick.id || (!$0.tick.isNumbered && hypot(spot.x - other.x, spot.y - other.y) < 18)
+            }.map(\.level).max() ?? 0
+            if hidden < 0.99 { number(tick, Theme.Palette.textSecondary.opacity(visible * (1 - hidden)), .regular) }
+        }
+        for (tick, level) in chapters { number(tick, Theme.Palette.accent.opacity(level), .semibold) }
     }
 
-    private func tooltipPos(_ worldPt: CGPoint) -> CGPoint {
-        let base = worldToView(worldPt)
-        let w: CGFloat = 260, h: CGFloat = 110
-        var x = base.x + 18
-        var y = base.y - h / 2
-        if x + w > viewSize.width  - 8 { x = base.x - w - 18 }
-        x = max(8, min(x, viewSize.width  - w - 8))
-        y = max(8, min(y, viewSize.height - h - 8))
-        return CGPoint(x: x + w / 2, y: y + h / 2)
-    }
-
-    // MARK: - Style
-
-    private func nodeR(_ score: Float) -> CGFloat { 7 + CGFloat(score) * 9 }
-
-    private func nodeColor(for type: SearchResultType) -> Color {
-        switch type {
-        case .chapter:                               return Color(hex: "#c9a84c")
-        case .character:                             return Color(hex: "#8ab4c9")
-        case .worldConcept, .worldResource,
-             .worldStructure:                        return Color(hex: "#9a7fb5")
-        case .metaphysics:                           return Color(hex: "#c97070")
-        case .scene, .screenRole:                    return Color(hex: "#7a8c7a")
+    /// Луч от запроса к выделенной звезде: дорастает до неё и втягивается обратно.
+    private func drawBeam(_ ctx: GraphicsContext, t: Double) {
+        for (i, star) in layout.stars.enumerated() {
+            let level = starLevels.level(star.id, at: t)
+            guard level > 0.01 else { continue }
+            let (path, opacity) = flight(i, t: t)
+            var line = Path()
+            line.move(to: .zero)
+            line.addLine(to: CGPoint(x: star.center.x * path * level, y: star.center.y * path * level))
+            ctx.stroke(line, with: .color(Theme.Palette.accent.opacity(0.55 * opacity * level)), lineWidth: 0.9)
         }
     }
 
-    // Cubic ease-out + slight sine overshoot (~6 % at peak) for spring feel
-    private func springEase(_ t: Double) -> Double {
-        let t = max(0, min(t, 1.0))
-        return 1.0 - pow(1.0 - t, 3.0) + sin(t * .pi) * 0.12
+    private func drawStars(_ ctx: GraphicsContext, t: Double, fit: CGFloat) {
+        // Выделенные — поверх остальных
+        let order = layout.stars.enumerated()
+            .map { (index: $0.offset, star: $0.element, level: starLevels.level($0.element.id, at: t)) }
+            .sorted { ($0.level, -$0.index) < ($1.level, -$1.index) }
+        for (i, star, level) in order { drawStar(ctx, star, i, level: level, t: t, fit: fit) }
     }
 
-    private func box(_ center: CGPoint, _ r: CGFloat) -> CGRect {
-        CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+    private func drawStar(_ ctx: GraphicsContext, _ star: ConstellationLayout.Star, _ i: Int,
+                          level: Double, t: Double, fit: CGFloat) {
+        let accent = Theme.Palette.accent
+        let (path, opacity) = flight(i, t: t)
+        guard opacity > 0.01 else { return }
+        let center = CGPoint(x: star.center.x * path, y: star.center.y * path)
+        let r = star.radius * (0.4 + 0.6 * min(path, 1)) + CGFloat(level)
+        let c = star.node.closeness
+        if c > 0.7 {
+            var glow = ctx
+            glow.addFilter(.blur(radius: 7))
+            glow.fill(Path(ellipseIn: ConstellationLayout.box(center, r * 1.8)),
+                      with: .color(accent.opacity(0.28 * c * opacity)))
+        }
+        if level > 0.01 {
+            ctx.fill(Path(ellipseIn: ConstellationLayout.box(center, r + 4 * CGFloat(level))),
+                     with: .color(accent.opacity(0.25 * level * opacity)))
+        }
+        let disc = Path(ellipseIn: ConstellationLayout.box(center, r))
+        // Непрозрачная подложка, чтобы сквозь тусклую звезду не просвечивали линии
+        let base = 0.35 + 0.65 * c
+        ctx.fill(disc, with: .color(Theme.Palette.background.opacity(opacity)))
+        ctx.fill(disc, with: .color(accent.opacity((base + (1 - base) * level) * opacity)))
+
+        guard path > 0.7 else { return }
+        let shown = min(Double(path - 0.7) / 0.3, 1) * opacity
+        if let label = star.label, level < 0.99 {
+            drawLabel(ctx, star.node.label, at: label, fit: fit,
+                      color: Theme.Palette.textPrimary.opacity((0.55 + 0.35 * c) * shown * (1 - level)))
+        }
+        guard level > 0.01 else { return }
+        let size = ctx.resolve(text(star.node.label, fit: fit)).measure(in: CGSize(width: 1000, height: 100))
+        let spot = star.label ?? CGPoint(x: star.center.x, y: star.center.y + star.radius + 7 + size.height / 2)
+        let plate = CGRect(x: spot.x - size.width / 2, y: spot.y - size.height / 2, width: size.width, height: size.height)
+            .insetBy(dx: -4 / fit, dy: -1 / fit)
+        ctx.fill(Path(roundedRect: plate, cornerRadius: 5 / fit), with: .color(Theme.Palette.background.opacity(0.9 * level)))
+        drawLabel(ctx, star.node.label, at: spot, fit: fit, color: accent.opacity(shown * level))
+    }
+
+    private func text(_ string: String, fit: CGFloat) -> Text {
+        Text(verbatim: string).font(.system(size: Self.fontSize(fit), weight: .medium))
+    }
+
+    private func drawLabel(_ ctx: GraphicsContext, _ string: String, at point: CGPoint, fit: CGFloat, color: Color) {
+        ctx.draw(text(string, fit: fit).foregroundStyle(color), at: point)
+    }
+
+    private func drawQuery(_ ctx: GraphicsContext, t: Double) {
+        let accent = Theme.Palette.accent
+        guard isActive, activeSince > 0 else {
+            ctx.fill(Path(ellipseIn: ConstellationLayout.box(.zero, 9)), with: .color(accent.opacity(0.22)))
+            return
+        }
+        // Разгорается за полсекунды, а во время поиска — по мере чтения книги
+        let ready = min(max((t - activeSince) / 0.5, 0), 1)
+        let light = ready * (isProcessing ? 0.35 + 0.5 * progress : 1)
+        let pulse = sin(t * 2) * 0.5 + 0.5
+        let r = 9 + CGFloat(light * (1.5 + pulse * 1.5))
+
+        var outer = ctx
+        outer.addFilter(.blur(radius: 10))
+        outer.fill(Path(ellipseIn: ConstellationLayout.box(.zero, r * 2.6)),
+                   with: .color(accent.opacity((0.16 + pulse * 0.05) * light)))
+        var inner = ctx
+        inner.addFilter(.blur(radius: 5))
+        inner.fill(Path(ellipseIn: ConstellationLayout.box(.zero, r * 1.5)),
+                   with: .color(accent.opacity((0.32 + pulse * 0.1) * light)))
+        ctx.fill(Path(ellipseIn: ConstellationLayout.box(.zero, r)), with: .color(accent.opacity(0.22 + 0.78 * light)))
+    }
+
+    // MARK: Наведение
+
+    private func hover(_ phase: HoverPhase, size: CGSize) {
+        var hit: UUID? = nil
+        if case .active(let location) = phase, self.phase == .still {
+            let scale = Self.fit(size) * zoom
+            let p = CGPoint(x: (location.x - size.width / 2 - pan.width) / scale,
+                            y: (location.y - size.height / 2 - pan.height) / scale)
+            hit = layout.stars
+                .map { (id: $0.id, gap: hypot($0.center.x - p.x, $0.center.y - p.y) - $0.radius) }
+                .filter { $0.gap < 9 }
+                .min { $0.gap < $1.gap }?.id
+        }
+        guard hit != hovered else { return }
+        hovered = hit
+        onHover(hit)
     }
 }
 
-// MARK: - Tooltip
-
-private struct ConstellationTooltip: View {
-    let node: ConstellationNode
-    let isBest: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(node.chapter.uppercased())
-                    .font(.system(size: 9, weight: .semibold))
-                    .tracking(0.8)
-                    .foregroundStyle(Color(hex: "#c9a84c"))
-                Spacer()
-                if let confidence = node.confidence {
-                    // Процент — только когда есть чем похвастаться. Низкое число здесь значит
-                    // «подходят и другие главы», а читалось бы как «плохой результат».
-                    Group {
-                        if confidence >= 0.5 {
-                            Text(Double(min(confidence, 0.99)), format: .percent.precision(.fractionLength(0)))
-                        } else {
-                            // Лучший результат не бывает «отдалённым»: ничего ближе в книге нет
-                            Text(isBest || confidence >= 0.15 ? "возможно" : "отдалённо")
-                        }
-                    }
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundStyle(Color(hex: "#7a6530"))
-                }
-            }
-            if !node.snippet.isEmpty {
-                Text(node.snippet)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color(hex: "#d4cfc4"))
-                    .lineLimit(3)
-            }
-            Rectangle()
-                .fill(LinearGradient(
-                    colors: [Color(hex: "#7a6530"), Color(hex: "#c9a84c")],
-                    startPoint: .leading, endPoint: .trailing
-                ))
-                .frame(height: 1.5)
-                .scaleEffect(x: CGFloat(node.strength ?? node.score), anchor: .leading)
-        }
-        .padding(14)
-        .frame(width: 260)
-        .background(Color(hex: "#1e1e1b"))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: "#2a2a26"), lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .shadow(color: .black.opacity(0.5), radius: 16)
-        .transition(.opacity.combined(with: .scale(0.95)))
-    }
-}
-
-// MARK: - Preview
-
-#Preview {
-    let sample: [ConstellationNode] = [
-        .init(id: UUID(), chapter: "Пролог",        score: 0.92, snippet: "Всё начинается здесь...",      type: .chapter),
-        .init(id: UUID(), chapter: "Глава 1",       score: 0.78, snippet: "Герой встречает магию...",     type: .chapter),
-        .init(id: UUID(), chapter: "Арагорн",       score: 0.67, snippet: "Северянин, наследник...",      type: .character),
-        .init(id: UUID(), chapter: "Глава 2",       score: 0.55, snippet: "Город полон тайн...",          type: .chapter),
-        .init(id: UUID(), chapter: "Маги",          score: 0.50, snippet: "Система магии мира...",        type: .worldResource),
-        .init(id: UUID(), chapter: "Глава 3",       score: 0.44, snippet: "Старый враг...",               type: .chapter),
-        .init(id: UUID(), chapter: "Предательство", score: 0.38, snippet: "Взгляд со стороны...",         type: .metaphysics),
-        .init(id: UUID(), chapter: "Глава 4",       score: 0.29, snippet: "Путь домой...",                type: .chapter),
-    ]
-    ConstellationView(query: "магия и предательство", nodes: sample, onSelect: { _ in })
-        .frame(width: 700, height: 560)
+private func + (a: CGSize, b: CGSize) -> CGSize {
+    CGSize(width: a.width + b.width, height: a.height + b.height)
 }

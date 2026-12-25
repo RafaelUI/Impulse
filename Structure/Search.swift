@@ -140,8 +140,8 @@ struct SearchView: View {
 
             } else {
                 ConstellationView(
-                    query: query,
                     nodes: constellationNodes,
+                    isActive: !query.isEmpty,
                     isProcessing: service.isSearching,
                     onSelect: handleConstellationSelect
                 )
@@ -173,14 +173,11 @@ struct SearchView: View {
     }
 
     private var constellationNodes: [ConstellationNode] {
-        results.map { r in
-            ConstellationNode(id: r.id, chapter: r.title, score: r.score,
-                              snippet: r.snippet, type: r.type)
-        }
+        results.map { ConstellationNode(id: $0.id, label: $0.title, closeness: Double($0.score)) }
     }
 
-    private func handleConstellationSelect(_ node: ConstellationNode) {
-        if let result = results.first(where: { $0.id == node.id }) {
+    private func handleConstellationSelect(_ id: UUID) {
+        if let result = results.first(where: { $0.id == id }) {
             handleSelect(result)
         }
     }

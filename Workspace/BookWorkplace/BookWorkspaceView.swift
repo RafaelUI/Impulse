@@ -11,6 +11,7 @@ struct BookWorkspace: View {
     @State private var worldPage: WorldPage = .overview
     @State private var selectedEvent: UUID? = nil
     @State private var textJump: TextJump? = nil
+    @State private var search = ProjectSearch()
 
     @Environment(\.dismiss) private var dismiss
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -75,16 +76,9 @@ struct BookWorkspace: View {
                 ProjectSearchView(
                     project: project,
                     scope: .book,
-                    onChapterSelect: { chapter, place in
-                        textJump = place
-                        selectedChapter = chapter
-                        selectedModule = .manuscript
-                    },
-                    onCharacterSelect: { character in
-                        selectedCharacter = character
-                        selectedModule = .characters
-                    },
-                    onWorldSelect: openWorld
+                    search: search,
+                    leadingDivider: columnVisibility != .detailOnly,
+                    onOpen: open
                 )
                 .navigationTitle("")
             } else {
@@ -141,12 +135,14 @@ struct BookWorkspace: View {
                // когда в центре тулбара ничего нет
                ToolbarSpacer(.flexible, placement: .automatic)
                ToolbarItem(placement: .automatic) {
-                   WorkspaceSearchBar(project: project) { result in
-                       if let chapter   = result.chapter   { selectedChapter = chapter;    selectedModule = .manuscript }
-                       if let character = result.character { selectedCharacter = character; selectedModule = .characters }
-                       if let page      = result.worldPage { openWorld(page) }
+                   // В разделе «Поиск» своё поле, второе только путает
+                   if selectedModule != .search {
+                       WorkspaceSearchBar(project: project, onDeepSearch: { text in
+                           search.query = text
+                           selectedModule = .search
+                       }, onSelect: open)
+                           .frame(width: 260)
                    }
-                   .frame(width: 260)
                }
                .sharedBackgroundVisibility(.hidden)
            }
@@ -261,6 +257,22 @@ struct BookWorkspace: View {
         textJump = TextJump(passage)
         selectedChapter = chapter
         selectedModule = .manuscript
+    }
+
+    /// Открывает найденное поиском.
+    private func open(_ result: SearchResult) {
+        if let chapter = result.chapter {
+            textJump = result.jump
+            selectedChapter = chapter
+            selectedModule = .manuscript
+        } else if let character = result.character {
+            selectedCharacter = character
+            selectedModule = .characters
+        } else if let page = result.worldPage {
+            openWorld(page)
+        } else if let id = result.eventID {
+            openEvent(id)
+        }
     }
 
     private func openEvent(_ id: UUID) {

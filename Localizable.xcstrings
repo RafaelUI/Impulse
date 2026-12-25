@@ -6207,6 +6207,62 @@
         }
       }
     },
+    "Ближе к центру — ближе по смыслу. Цифры — номера глав." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je näher an der Mitte, desto ähnlicher. Zahlen sind Kapitelnummern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closer to the center means closer in meaning. Numbers are chapters."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus c’est proche du centre, plus le sens est proche. Les chiffres sont les chapitres."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ближе к центру — ближе по смыслу. Цифры — номера глав."
+          }
+        }
+      }
+    },
+    "Ближе к центру — ближе по смыслу. Цифры — номера сцен." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je näher an der Mitte, desto ähnlicher. Zahlen sind Szenennummern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closer to the center means closer in meaning. Numbers are scenes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus c’est proche du centre, plus le sens est proche. Les chiffres sont les scènes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ближе к центру — ближе по смыслу. Цифры — номера сцен."
+          }
+        }
+      }
+    },
     "Боевой" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10494,6 +10550,34 @@
         }
       }
     },
+    "Ещё %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encore %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё %lld"
+          }
+        }
+      }
+    },
     "Ещё %lld дн." : {
       "localizations" : {
         "de" : {
@@ -12418,6 +12502,34 @@
         }
       }
     },
+    "Искать по смыслу" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Bedeutung suchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search by meaning"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher par sens"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Искать по смыслу"
+          }
+        }
+      }
+    },
     "Искусство" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -12672,6 +12784,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ищу связанные места..."
+          }
+        }
+      }
+    },
+    "Ищу…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suche…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ищу…"
           }
         }
       }
@@ -15798,6 +15938,34 @@
         }
       }
     },
+    "Например, «ссора на пристани» или «герой узнаёт правду». Имена и названия тоже найдутся." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Beispiel „Streit am Pier“ oder „der Held erfährt die Wahrheit“. Namen und Titel werden ebenfalls gefunden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example, “an argument on the pier” or “the hero learns the truth”. Names and titles work too."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par exemple « dispute sur le quai » ou « le héros apprend la vérité ». Les noms et les titres fonctionnent aussi."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Например, «ссора на пристани» или «герой узнаёт правду». Имена и названия тоже найдутся."
+          }
+        }
+      }
+    },
     "Например, 80 000" : {
       "localizations" : {
         "de" : {
@@ -18260,6 +18428,34 @@
         }
       }
     },
+    "Опишите место своими словами" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beschreiben Sie die Stelle in eigenen Worten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Describe the passage in your own words"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décrivez le passage avec vos mots"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Опишите место своими словами"
+          }
+        }
+      }
+    },
     "Определение" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -20177,7 +20373,6 @@
       }
     },
     "По смыслу" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21124,6 +21319,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Поиск сцен..."
+          }
+        }
+      }
+    },
+    "Показать всё" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles anzeigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show all"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout afficher"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать всё"
           }
         }
       }
@@ -22380,6 +22603,34 @@
         }
       }
     },
+    "Прочитано %lld из %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld von %2$lld gelesen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read %1$lld of %2$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld sur %2$lld lus"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитано %1$lld из %2$lld"
+          }
+        }
+      }
+    },
     "Прошедшее время" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -23625,6 +23876,34 @@
         }
       }
     },
+    "Свернуть" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einklappen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show less"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réduire"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свернуть"
+          }
+        }
+      }
+    },
     "Светлая" : {
       "comment" : "Name of the light theme.",
       "isCommentAutoGenerated" : true,
@@ -23882,18 +24161,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Семантический поиск по тексту глав — глубоко"
-          }
-        }
-      }
-    },
-    "Семантический поиск: %lld/%lld" : {
-      "comment" : "A tooltip that shows the progress of the semantic search.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Семантический поиск: %1$lld/%2$lld"
           }
         }
       }
@@ -27014,6 +27281,34 @@
         }
       }
     },
+    "Точных совпадений нет" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine genauen Treffer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No exact matches"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune correspondance exacte"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Точных совпадений нет"
+          }
+        }
+      }
+    },
     "Традиция" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -27158,34 +27453,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Триллер"
-          }
-        }
-      }
-    },
-    "Показать всё" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alles anzeigen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show all"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tout afficher"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать всё"
           }
         }
       }
@@ -29930,6 +30197,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Язык интерфейса"
+          }
+        }
+      }
+    },
+    "Карточки" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cards"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fiches"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Карточки"
+          }
+        }
+      }
+    },
+    "В тексте" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the text"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans le texte"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В тексте"
+          }
+        }
+      }
+    },
+    "Дословно в тексте" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wörtlich im Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exact quote in the text"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mot pour mot dans le texte"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дословно в тексте"
+          }
+        }
+      }
+    },
+    "Почти дословно" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fast wörtlich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almost word for word"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presque mot pour mot"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Почти дословно"
           }
         }
       }
