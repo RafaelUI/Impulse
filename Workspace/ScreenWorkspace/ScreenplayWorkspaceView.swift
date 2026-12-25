@@ -49,7 +49,15 @@ struct ScreenplayWorkspace: View {
         } detail: {
             Group {
             if selectedModule == .comparison {
-                SceneComparisonView(project: project)
+                SceneComparisonView(
+                    project: project,
+                    openedScene: selectedScene,
+                    leadingDivider: columnVisibility != .detailOnly,
+                    onOpenScene: { scene in
+                        selectedScene = scene
+                        selectedModule = .screenplay
+                    }
+                )
                     .navigationTitle("")
             } else if selectedModule == .timeline {
                 TimelineWorkspaceView(

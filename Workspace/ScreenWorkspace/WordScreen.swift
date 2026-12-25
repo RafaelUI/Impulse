@@ -411,8 +411,8 @@ struct SceneVariationTabBar: View {
 
     private var tabs: some View {
         HStack(spacing: 4) {
-            ForEach(Array(variations.enumerated()), id: \.element.id) { index, variation in
-                variationTab(index: index, title: variation.title)
+            ForEach(Array(variations.enumerated()), id: \.element.id) { index, _ in
+                variationTab(index: index)
             }
 
             if variations.count < 6 {
@@ -452,12 +452,13 @@ struct SceneVariationTabBar: View {
     }
 
     @ViewBuilder
-    private func variationTab(index: Int, title: String) -> some View {
+    private func variationTab(index: Int) -> some View {
         let isActive = index == activeIndex
 
         HStack(spacing: 3) {
             Button(action: { activeIndex = index }) {
-                Text(title)
+                // Название в данных всегда «Variation N», показываем его на языке приложения
+                Text("Вариация \(index + 1)")
                     .font(.system(size: 14, weight: isActive ? .semibold : .regular))
                     .foregroundStyle(isActive ? Color("AccentColor") : Color("SecondaryText"))
                     .lineLimit(1)

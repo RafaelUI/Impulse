@@ -29,11 +29,11 @@
 		12AA06E12FF0000000000001 /* BookIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA06E02FF0000000000001 /* BookIndex.swift */; };
 		12AA06F12FF0000000000001 /* ModelCalibration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA06F02FF0000000000001 /* ModelCalibration.swift */; };
 		12AA07012FF0000000000001 /* PlaceSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA07002FF0000000000001 /* PlaceSearch.swift */; };
-		12AA0A012FF0000000000001 /* KeywordSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA0A002FF0000000000001 /* KeywordSearch.swift */; };
 		12AA07112FF0000000000001 /* TextScale.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA07102FF0000000000001 /* TextScale.swift */; };
 		12AA07212FF0000000000001 /* DocxBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA07202FF0000000000001 /* DocxBuilder.swift */; };
 		12AA07312FF0000000000001 /* OrphanSnapshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA07302FF0000000000001 /* OrphanSnapshots.swift */; };
 		12AA08022FF0000000000001 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = 12AA08012FF0000000000001 /* MLXLMCommon */; };
+		12AA0A012FF0000000000001 /* KeywordSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA0A002FF0000000000001 /* KeywordSearch.swift */; };
 		12DB106A301932070033A66F /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = 127F22792FE0D91900B3088E /* Tokenizers */; };
 		12DFAF8930DACFC500CCD113 /* MLX in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF8830DACFC500CCD113 /* MLX */; };
 		12DFAF8B30DACFC500CCD113 /* MLXFFT in Frameworks */ = {isa = PBXBuildFile; productRef = 12DFAF8A30DACFC500CCD113 /* MLXFFT */; };
@@ -71,10 +71,10 @@
 		12AA06E02FF0000000000001 /* BookIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookIndex.swift; sourceTree = "<group>"; };
 		12AA06F02FF0000000000001 /* ModelCalibration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelCalibration.swift; sourceTree = "<group>"; };
 		12AA07002FF0000000000001 /* PlaceSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSearch.swift; sourceTree = "<group>"; };
-		12AA0A002FF0000000000001 /* KeywordSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeywordSearch.swift; sourceTree = "<group>"; };
 		12AA07102FF0000000000001 /* TextScale.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextScale.swift; sourceTree = "<group>"; };
 		12AA07202FF0000000000001 /* DocxBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocxBuilder.swift; sourceTree = "<group>"; };
 		12AA07302FF0000000000001 /* OrphanSnapshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrphanSnapshots.swift; sourceTree = "<group>"; };
+		12AA0A002FF0000000000001 /* KeywordSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeywordSearch.swift; sourceTree = "<group>"; };
 		12E074FC2F54965D00D8F380 /* Quicksearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Quicksearch.swift; sourceTree = "<group>"; };
 		CC0000002FA0000000000001 /* ConstellationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConstellationView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
