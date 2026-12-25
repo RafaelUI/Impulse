@@ -183,14 +183,7 @@ private struct VariationComparison: View {
 
     private func header(_ proxy: ScrollViewProxy) -> some View {
         HStack(spacing: Theme.Spacing.s) {
-            HStack(spacing: 2) {
-                modeButton("Рядом", isOn: !together) { isTogether = false }
-                modeButton("Вместе", isOn: together) { isTogether = true }
-                    .disabled(!canMerge)
-                    .opacity(canMerge ? 1 : 0.45)
-            }
-            .padding(3)
-            .glassCapsule()
+            ModeSwitch(first: "Рядом", second: "Вместе", isSecond: $isTogether, canUseSecond: canMerge)
 
             Spacer(minLength: 0)
 
@@ -225,20 +218,6 @@ private struct VariationComparison: View {
             .font(.callout)
             .foregroundStyle(Theme.Palette.textSecondary)
             .lineLimit(1)
-    }
-
-    private func modeButton(_ title: LocalizedStringKey, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.callout.weight(isOn ? .semibold : .regular))
-                .foregroundStyle(isOn ? Theme.Palette.accent : Theme.Palette.textSecondary)
-                .padding(.horizontal, Theme.Spacing.s)
-                .frame(height: 26)
-                .background(Capsule().fill(isOn ? Theme.Palette.accent.opacity(0.14) : .clear))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private func move(_ step: Int, _ proxy: ScrollViewProxy) {
@@ -376,29 +355,6 @@ private struct VariationComparison: View {
     }
 
     private func paragraph(_ pieces: [TextComparison.Piece], isQuiet: Bool) -> some View {
-        var text = AttributedString()
-        for piece in pieces {
-            var part = AttributedString(piece.text)
-            if piece.mark != .same { part.backgroundColor = piece.mark.color }
-            if piece.mark == .removed, together { part.strikethroughStyle = .single }
-            text += part
-        }
-        return Text(text)
-            .font(.system(size: fontSize - 1, design: .serif))
-            .lineSpacing(4)
-            .foregroundStyle(Theme.Palette.textPrimary.opacity(isQuiet ? 0.6 : 1))
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-private extension TextComparison.Mark {
-    /// A — голубой, B — золотой.
-    var color: Color {
-        switch self {
-        case .same:    return .clear
-        case .removed: return Color(red: 0.33, green: 0.58, blue: 0.90).opacity(0.32)
-        case .added:   return Theme.Palette.accent.opacity(0.32)
-        }
+        ComparisonParagraph(pieces: pieces, fontSize: fontSize - 1, strikesRemoved: together, isQuiet: isQuiet)
     }
 }

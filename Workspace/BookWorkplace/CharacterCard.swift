@@ -221,13 +221,9 @@ struct CharacterCardView: View {
 
     private func deleteCharacter() {
         onDelete()
-        let trash = TrashItem(
-            type: .character,
-            projectTitle: character.project?.title ?? "",
-            title: character.name.isEmpty ? "Без имени" : character.name,
-            snapshot: characterSnapshot(character)
-        )
-        modelContext.insert(trash)
+        Trash.put(.character, title: character.name.isEmpty ? "Без имени" : character.name,
+                  text: characterSnapshot(character), payload: TrashPayload(character),
+                  project: character.project, in: modelContext)
         modelContext.delete(character)
         try? modelContext.save()
     }

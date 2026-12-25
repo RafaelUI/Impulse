@@ -214,13 +214,10 @@ struct SceneListView: View {
                         },
                         onDelete: {
                             if selectedScene?.id == scene.id { selectedScene = nil }
-                            let trash = TrashItem(
-                                type: .chapter,
-                                projectTitle: project.title,
-                                title: scene.title.isEmpty ? "Без названия" : scene.title,
-                                snapshot: sceneSnapshot(scene)
-                            )
-                            modelContext.insert(trash)
+                            Trash.put(.scene,
+                                      title: scene.title.isEmpty ? "Без названия" : scene.title,
+                                      text: sceneSnapshot(scene), payload: TrashPayload(scene),
+                                      project: project, in: modelContext)
                             modelContext.delete(scene)
                             try? modelContext.save()
                         }
@@ -639,6 +636,14 @@ private func sceneSnapshot(_ scene: ScreenScene) -> String {
     lines.append("Название: \(scene.title)")
     lines.append("Статус: \(scene.status.rawValue)")
     if !scene.notes.isEmpty { lines.append("\n— Заметки —\n\(scene.notes)") }
-    if !scene.text.isEmpty  { lines.append("\n— Текст —\n\(scene.text)") }
+    // Текст сцены живёт в вариациях; scene.text остался только от старых версий
+    let variations = scene.variations.map(\.text)
+    if variations.allSatisfy(\.isEmpty) {
+        if !scene.text.isEmpty { lines.append("\n— Текст —\n\(scene.text)") }
+    } else {
+        for (i, text) in variations.enumerated() where !text.isEmpty {
+            lines.append("\n— \(variations.count > 1 ? "Вариация \(i + 1)" : "Текст") —\n\(text)")
+        }
+    }
     return lines.joined(separator: "\n")
 }

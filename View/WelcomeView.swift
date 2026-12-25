@@ -76,8 +76,8 @@ struct WelcomeView: View {
         }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView()
-                .frame(minWidth: 540, minHeight: 480)
         }
+        .focusedSceneValue(\.settingsShown, $isShowingSettings)
         .background(WindowStyler().frame(width: 0, height: 0))
     }
 

@@ -197,13 +197,9 @@ struct RoleCardView: View {
 
     private func deleteRole() {
         onDelete()
-        let trash = TrashItem(
-            type: .character,
-            projectTitle: role.project?.title ?? "",
-            title: role.name.isEmpty ? "Без имени" : role.name,
-            snapshot: roleSnapshot(role)
-        )
-        modelContext.insert(trash)
+        Trash.put(.role, title: role.name.isEmpty ? "Без имени" : role.name,
+                  text: roleSnapshot(role), payload: TrashPayload(role),
+                  project: role.project, in: modelContext)
         modelContext.delete(role)
         try? modelContext.save()
     }

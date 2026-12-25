@@ -519,13 +519,10 @@ struct ChapterListView: View {
                         },
                         onDelete: {
                             if selectedChapter?.id == chapter.id { selectedChapter = nil }
-                            let trash = TrashItem(
-                                type: .chapter,
-                                projectTitle: project.title,
-                                title: chapter.title.isEmpty ? "Без названия" : chapter.title,
-                                snapshot: chapterSnapshot(chapter)
-                            )
-                            modelContext.insert(trash)
+                            Trash.put(.chapter,
+                                      title: chapter.title.isEmpty ? "Без названия" : chapter.title,
+                                      text: chapterSnapshot(chapter), payload: TrashPayload(chapter),
+                                      project: project, in: modelContext)
                             modelContext.delete(chapter)
                             try? modelContext.save()
                         }
@@ -651,7 +648,7 @@ struct ChapterEditorView: View {
                 )
                 // Идентичность редактора привязана к главе: при переключении
                 // создаётся свежий NSTextView, контент глав больше не "протекает".
-                .id(chapter.id)
+                .id(EditorReloads.shared.key(chapter.id))
                 .background(Color("Editor"))
 
                 // ── Боковая панель ────────────────────────────────
@@ -730,6 +727,7 @@ struct ChapterEditorView: View {
             chapterTitle: chapter.title,
             content: text
         )
+        snapshot.textData = chapter.textData
         modelContext.insert(snapshot)
         try? modelContext.save()
         lastSnapshotDate = now
@@ -786,7 +784,7 @@ struct FullscreenChapterEditor: View {
                     horizontalPadding: focusPadding,
                     topPadding: 16
                 )
-                .id(chapter.id)
+                .id(EditorReloads.shared.key(chapter.id))
             }
             .background(Color("Editor"))
             .onHover { _ in resetHideTimer() }

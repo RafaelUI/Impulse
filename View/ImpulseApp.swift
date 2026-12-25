@@ -112,6 +112,8 @@ struct ImpulseApp: App {
         }
         .modelContainer(sharedModelContainer)
         .commands {
+            SettingsCommands()
+
             CommandGroup(replacing: .help) {
                 Button("Keyboard Shortcuts") {
                     NSWorkspace.shared.open(URL(string: "https://impulsewriting.app/shortcuts")!)

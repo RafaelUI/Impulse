@@ -89,6 +89,7 @@ struct FocusChapterEditorView: View {
                     horizontalPadding: focusPadding,
                     topPadding: showControls ? 44 : 16
                 )
+                .id(EditorReloads.shared.key(chapter.id))
                 .animation(.easeInOut(duration: 0.2), value: showControls)
             }
             .background(Color("Editor"))

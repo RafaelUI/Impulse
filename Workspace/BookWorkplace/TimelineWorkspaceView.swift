@@ -293,7 +293,12 @@ struct TimelineWorkspaceView: View {
     private func deleteEvent(_ id: UUID) {
         guard let track = track(of: id), let node = track.eventNodes.first(where: { $0.id == id }) else { return }
         if selection == id { selection = nil }
-        trash(.timelineEvent, title: node.title, text: describe(node, line: track.title))
+        // Пустое событие возвращать незачем
+        if !node.title.isEmpty || !node.note.isEmpty || node.hasLinks {
+            let pair = TimelinePairs.split(track.nodes).first { $0.main.id == id }
+            trash(.timelineEvent, title: node.title, text: describe(node, line: track.title),
+                  payload: TrashPayload(nodes: [pair?.main, pair?.end].compactMap { $0 }, of: track))
+        }
         edit(track) { TimelineEdit.remove(id, from: &$0) }
     }
 
@@ -338,16 +343,17 @@ struct TimelineWorkspaceView: View {
         let events = track.eventNodes
         if events.contains(where: { $0.id == selection }) { selection = nil }
         trash(.timelineTrack, title: track.title,
-              text: events.map { describe($0, line: nil) }.joined(separator: "\n\n——\n\n"))
+              text: events.map { describe($0, line: nil) }.joined(separator: "\n\n——\n\n"),
+              payload: TrashPayload(track))
         modelContext.delete(track)
         try? modelContext.save()
     }
 
     // MARK: Корзина
 
-    private func trash(_ type: TrashItemType, title: String, text: String) {
-        modelContext.insert(TrashItem(type: type, projectTitle: project.title,
-                                      title: title.isEmpty ? "Без названия" : title, snapshot: text))
+    private func trash(_ type: TrashItemType, title: String, text: String, payload: TrashPayload) {
+        Trash.put(type, title: title.isEmpty ? "Без названия" : title, text: text,
+                  payload: payload, project: project, in: modelContext)
     }
 
     private func describe(_ node: TimelineNode, line: String?) -> String {

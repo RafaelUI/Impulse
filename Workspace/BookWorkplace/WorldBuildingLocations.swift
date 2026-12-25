@@ -65,7 +65,7 @@ struct WorldLocationCard: View {
         .profileMenu(photo: $location.photoData, deleteTitle: "Удалить локацию", deleteQuestion: "Удалить локацию?") {
             let children = all.filter { $0.parentID == location.id }
             children.forEach { $0.parentID = location.parentID }
-            WorldTrash.delete(location, name: location.name, type: .location, lines: [
+            WorldTrash.delete(location, name: location.name, type: .location, children: children.map(\.id), lines: [
                 ("Тип", location.type), ("Описание", location.shortDescription),
                 ("Атмосфера", location.atmosphere), ("География", location.geography),
                 ("Информация", location.info), ("Артефакты", location.artifacts),

@@ -195,7 +195,7 @@ private struct OrganizationCard: View {
         .profileMenu(deleteTitle: "Удалить запись", deleteQuestion: "Удалить запись?") {
             let children = all.filter { $0.parentID == item.id }
             children.forEach { $0.parentID = item.parentID }
-            WorldTrash.delete(item, name: item.name, lines: [
+            WorldTrash.delete(item, name: item.name, children: children.map(\.id), lines: [
                 ("Тип", item.type), ("Описание", item.details)
             ], project: project) { onOpen(.overview) }
         }
@@ -487,16 +487,14 @@ enum WorldTrash {
     /// не осталась открытой на удалённой записи.
     @MainActor
     static func delete<Model: PersistentModel>(_ item: Model, name: String, type: TrashItemType = .worldEntry,
+                                               children: [UUID] = [],
                                                lines: [(title: String, text: String)],
                                                project: WritingProject, close: () -> Void) {
         guard let context = item.modelContext else { return }
         let text = lines.filter { !$0.text.isEmpty }.map { "— \($0.title) —\n\($0.text)" }
-        context.insert(TrashItem(
-            type: type,
-            projectTitle: project.title,
-            title: name.isEmpty ? "Без названия" : name,
-            snapshot: (["Название: \(name)"] + text).joined(separator: "\n\n")
-        ))
+        Trash.put(type, title: name.isEmpty ? "Без названия" : name,
+                  text: (["Название: \(name)"] + text).joined(separator: "\n\n"),
+                  payload: TrashPayload(world: item, children: children), project: project, in: context)
         close()
         context.delete(item)
         try? context.save()

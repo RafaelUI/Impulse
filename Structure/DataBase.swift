@@ -439,6 +439,13 @@ final class ChapterSnapshot: Identifiable {
     var chapterTitle: String = ""
     var content: String = ""
     var createdAt: Date = Date()
+    /// Текст с оформлением: сжатый RTF. nil — снимок старой версии, в нём только текст
+    @Attribute(.externalStorage) var formattedData: Data? = nil
+
+    var textData: Data? {
+        get { formattedData.flatMap { try? ($0 as NSData).decompressed(using: .lzfse) as Data } }
+        set { formattedData = newValue.flatMap { $0.isEmpty ? nil : try? ($0 as NSData).compressed(using: .lzfse) as Data } }
+    }
 
     init(chapterID: UUID, chapterTitle: String, content: String) {
         self.chapterID = chapterID
@@ -452,7 +459,9 @@ final class ChapterSnapshot: Identifiable {
 /// Тип удалённого объекта
 enum TrashItemType: String, Codable {
     case chapter   = "Глава"
+    case scene     = "Сцена"
     case character = "Персонаж"
+    case role      = "Роль"
     case location  = "Локация"
     case worldEntry = "Запись мира"
     case timelineEvent = "Событие"
@@ -460,7 +469,8 @@ enum TrashItemType: String, Codable {
     var icon: String {
         switch self {
         case .chapter:   return "doc.text"
-        case .character: return "person.fill"
+        case .scene:     return "film"
+        case .character, .role: return "person"
         case .location:  return "mappin.and.ellipse"
         case .worldEntry: return "globe"
         case .timelineEvent: return "smallcircle.filled.circle"
@@ -469,7 +479,7 @@ enum TrashItemType: String, Codable {
     }
 }
 
-/// Снимок удалённого объекта — хранит данные для просмотра, восстановление не поддерживается
+/// Удалённая запись: текст для просмотра и копия, по которой её можно вернуть (см. Trash)
 @Model
 final class TrashItem {
     var id: UUID = UUID()
@@ -477,7 +487,11 @@ final class TrashItem {
     var typeRawValue: String = TrashItemType.chapter.rawValue
     var projectTitle: String = ""   // Из какого проекта
     var title: String = ""          // Название объекта
-    var snapshot: String = ""       // JSON-снимок данных для просмотра
+    var snapshot: String = ""       // Текст для просмотра
+
+    // Добавлены позже остальных. nil — запись удалила старая версия, вернуть её нельзя
+    var projectID: UUID? = nil
+    @Attribute(.externalStorage) var payload: Data? = nil
 
     var itemType: TrashItemType {
         get { TrashItemType(rawValue: typeRawValue) ?? .chapter }
