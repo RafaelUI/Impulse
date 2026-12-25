@@ -97,6 +97,7 @@ struct RoleListView: View {
 struct RoleCardView: View {
     @Bindable var role: ScreenRole
     var onSceneTap: (ScreenScene) -> Void = { _ in }
+    var onOpenEvent: (UUID) -> Void = { _ in }
     /// Вызывается до удаления, чтобы карточка не осталась открытой на удалённой роли.
     var onDelete: () -> Void = { }
     @Environment(\.modelContext) private var modelContext
@@ -120,7 +121,7 @@ struct RoleCardView: View {
             Rectangle().fill(Theme.Palette.border).frame(height: 1)
 
             SceneAppearancesSection(role: role, onSceneTap: onSceneTap)
-            RoleTimelineEventsSection(role: role)
+            RoleTimelineEventsSection(role: role, onOpen: onOpenEvent)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -325,6 +326,7 @@ private struct RoleTimelineEvent {
 
 struct RoleTimelineEventsSection: View {
     @Bindable var role: ScreenRole
+    var onOpen: (UUID) -> Void = { _ in }
 
     @State private var showEventPicker = false
 
@@ -333,7 +335,7 @@ struct RoleTimelineEventsSection: View {
         guard let project = role.project else { return [] }
         var result: [RoleTimelineEvent] = []
         for track in (project.timelineTracks ?? []) {
-            for node in track.nodes where !node.roleIDs.contains(role.id) {
+            for node in track.eventNodes where !node.roleIDs.contains(role.id) {
                 result.append(RoleTimelineEvent(track: track, node: node))
             }
         }
@@ -347,7 +349,7 @@ struct RoleTimelineEventsSection: View {
         ProfileLinksSection(title: "События", addHelp: "Добавить событие",
                             canAdd: !available.isEmpty, isPicking: $showEventPicker,
                             emptyText: tracks.isEmpty ? "Событий не добавлено" : nil) {
-            LinkedTracksView(tracks: tracks) { track, node in
+            LinkedTracksView(tracks: tracks, onOpen: onOpen) { track, node in
                 removeRole(from: RoleTimelineEvent(track: track, node: node))
             }
         } picker: {

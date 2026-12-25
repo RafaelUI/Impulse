@@ -137,7 +137,6 @@ struct EditorSectionView: View {
     @AppStorage("editorFontSize")    private var fontSize: Double = 17
     @AppStorage("editorPadding")     private var padding: Double = 30
     @AppStorage("editorNarrowColumn") private var narrowColumn = true
-    @AppStorage("timelineDotRadius") private var dotRadius: Double = 7
     @ObservedObject private var languageManager = LanguageManager.shared
 
     private let languages: [(id: String, label: String)] = [
@@ -228,16 +227,6 @@ struct EditorSectionView: View {
                     value: $padding,
                     min: 0, max: 60, step: 5,
                     display: { "\(Int($0)) px" }
-                )
-
-                Divider().padding(.leading, 16)
-
-                // Радиус точки таймлайна: 1–10
-                SettingsStepperRow(
-                    label: "Точка таймлайна",
-                    value: $dotRadius,
-                    min: 1, max: 10, step: 1,
-                    display: { "r\(Int($0))" }
                 )
             }
             .background(Color("Editor"), in: RoundedRectangle(cornerRadius: 10))

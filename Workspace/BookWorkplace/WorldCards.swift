@@ -10,6 +10,7 @@ struct WorldDetailView: View {
     @Binding var page: WorldPage
     var onChapterTap: (Chapter) -> Void
     var onCharacterTap: (Character) -> Void
+    var onOpenEvent: (UUID) -> Void
 
     var body: some View {
         Group {
@@ -22,7 +23,8 @@ struct WorldDetailView: View {
                 }
             case .location(let location):
                 WorldLocationCard(location: location, project: project, onOpen: { page = $0 },
-                                  onChapterTap: onChapterTap, onCharacterTap: onCharacterTap)
+                                  onChapterTap: onChapterTap, onCharacterTap: onCharacterTap,
+                                  onOpenEvent: onOpenEvent)
             case .organization(let item):
                 OrganizationCard(item: item, project: project, onOpen: { page = $0 },
                                  onCharacterTap: onCharacterTap)

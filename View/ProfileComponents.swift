@@ -406,7 +406,7 @@ struct LinkedTrack: Identifiable {
         (project?.timelineTracks ?? [])
             .sorted { $0.orderIndex < $1.orderIndex }
             .compactMap { track in
-                let nodes = track.nodes.filter(isLinked).sorted { $0.x < $1.x }
+                let nodes = track.eventNodes.filter(isLinked).sorted { $0.x < $1.x }
                 return nodes.isEmpty ? nil : LinkedTrack(track: track, nodes: nodes)
             }
     }
@@ -414,6 +414,7 @@ struct LinkedTrack: Identifiable {
 
 struct LinkedTracksView: View {
     let tracks: [LinkedTrack]
+    let onOpen: (UUID) -> Void
     let onRemove: (TimelineTrack, TimelineNode) -> Void
 
     var body: some View {
@@ -426,7 +427,7 @@ struct LinkedTracksView: View {
                     FlowLayout {
                         ForEach(item.nodes) { node in
                             LinkChip(icon: node.eventType == .range ? "arrow.left.and.right" : nil,
-                                     title: node.title, hint: node.note) {
+                                     title: node.title, hint: node.note, onOpen: { onOpen(node.id) }) {
                                 onRemove(item.track, node)
                             }
                         }

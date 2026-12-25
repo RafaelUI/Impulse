@@ -10,6 +10,7 @@ struct WorldLocationCard: View {
     var onOpen: (WorldPage) -> Void
     var onChapterTap: (Chapter) -> Void
     var onCharacterTap: (Character) -> Void
+    var onOpenEvent: (UUID) -> Void
 
     @State private var photoItem: PhotosPickerItem? = nil
     /// Раньше организации записывали сюда текстом. Поле показываем, только если в нём что-то есть.
@@ -19,12 +20,14 @@ struct WorldLocationCard: View {
     @State private var isPickingEvent = false
 
     init(location: WorldLocation, project: WritingProject, onOpen: @escaping (WorldPage) -> Void,
-         onChapterTap: @escaping (Chapter) -> Void, onCharacterTap: @escaping (Character) -> Void) {
+         onChapterTap: @escaping (Chapter) -> Void, onCharacterTap: @escaping (Character) -> Void,
+         onOpenEvent: @escaping (UUID) -> Void) {
         self.location = location
         self.project = project
         self.onOpen = onOpen
         self.onChapterTap = onChapterTap
         self.onCharacterTap = onCharacterTap
+        self.onOpenEvent = onOpenEvent
         _showsOrganizationNotes = State(initialValue: !location.organizations.isEmpty)
     }
 
@@ -163,7 +166,7 @@ struct WorldLocationCard: View {
         return ProfileLinksSection(title: "События", addHelp: "Добавить событие",
                                    canAdd: !available.isEmpty, isPicking: $isPickingEvent,
                                    emptyText: linked.isEmpty ? "Событий не добавлено" : nil) {
-            LinkedTracksView(tracks: linked) { track, node in
+            LinkedTracksView(tracks: linked, onOpen: onOpenEvent) { track, node in
                 setLinked(false, node.id, in: track)
             }
         } picker: {

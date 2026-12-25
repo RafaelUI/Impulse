@@ -289,8 +289,13 @@ final class TimelineTrack {
 
 struct TimelineNode: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
-    /// X-позиция точки на канвасе
+    /// Место на полотне: 300 точек на главу. Пересчитывается из `columnID` и `offset`;
+    /// оставлено для старых версий приложения и для записей, сделанных ими
     var x: CGFloat
+    /// Глава или сцена, к которой привязана точка. nil — запись старой версии, привязки ещё нет
+    var columnID: UUID?
+    /// Место внутри главы: 0 — начало, 1 — конец
+    var offset: CGFloat?
     /// ID связанной точки (если есть линия — событие с началом и концом)
     var linkedID: UUID?
 
@@ -450,12 +455,16 @@ enum TrashItemType: String, Codable {
     case character = "Персонаж"
     case location  = "Локация"
     case worldEntry = "Запись мира"
+    case timelineEvent = "Событие"
+    case timelineTrack = "Линия таймлайна"
     var icon: String {
         switch self {
         case .chapter:   return "doc.text"
         case .character: return "person.fill"
         case .location:  return "mappin.and.ellipse"
         case .worldEntry: return "globe"
+        case .timelineEvent: return "smallcircle.filled.circle"
+        case .timelineTrack: return "calendar.day.timeline.left"
         }
     }
 }

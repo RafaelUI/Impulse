@@ -1,308 +1,402 @@
 import SwiftUI
 import SwiftData
 
-// MARK: - Timeline Workspace
+// MARK: - Таймлайн: список линий, полотно, карточка события
+
+/// Куда ведут переходы с таймлайна.
+struct TimelineLinks {
+    /// Глава или сцена.
+    var openColumn: (UUID) -> Void = { _ in }
+    var openCharacter: (Character) -> Void = { _ in }
+    var openRole: (ScreenRole) -> Void = { _ in }
+    var openWorld: (WorldPage) -> Void = { _ in }
+}
 
 struct TimelineWorkspaceView: View {
     @Bindable var project: WritingProject
-    @Binding var selectedTrack: TimelineTrack?
-    /// Если передан — используется как шапка колонок; иначе берутся главы проекта.
-    var columns: [TimelineColumnItem]? = nil
-    /// Кастомный сайдбар для выбранного узла. Если nil — используется стандартный (с персонажами и локациями).
-    var sidebarView: ((TimelineTrack, UUID, @escaping () -> Void, @escaping () -> Void) -> AnyView)? = nil
+    /// Открытое событие. Задаётся и снаружи: переходом из карточки персонажа или места.
+    @Binding var selection: UUID?
+    let leadingDivider: Bool
+    let links: TimelineLinks
+
     @Environment(\.modelContext) private var modelContext
 
-    @State private var isAdding = false
-    @State private var newTrackName = ""
-    @State private var renamingTrack: TimelineTrack? = nil
-    @State private var renamingTitle = ""
-    @State private var canvasScale: CGFloat = 1.0
+    @State private var scale: CGFloat = 1
+    @State private var drag: TimelineDrag? = nil
+    @State private var scroll = TimelineScroll()
+    @State private var position = ScrollPosition()
 
-    /// Выбранный узел: (trackIdx, nodeID)
-    @State private var selectedNode: (trackIdx: Int, nodeID: UUID)? = nil
+    @State private var isAddingTrack = false
+    @State private var renaming: TimelineTrack? = nil
+    @State private var newTitle = ""
+    @State private var deletingTrack: TimelineTrack? = nil
+    @State private var deletingEvent: UUID? = nil
 
-    private var sorted: [TimelineTrack] {
+    private var isScreenplay: Bool { project.type == .screenplay }
+
+    static func columnItems(of project: WritingProject) -> [TimelineColumnItem] {
+        project.type == .screenplay
+            ? (project.scenes ?? []).sorted { $0.orderIndex < $1.orderIndex }.map { TimelineColumnItem(id: $0.id, title: $0.title) }
+            : (project.chapters ?? []).sorted { $0.orderIndex < $1.orderIndex }.map { TimelineColumnItem(id: $0.id, title: $0.title) }
+    }
+
+    private var tracks: [TimelineTrack] {
         (project.timelineTracks ?? []).sorted { $0.orderIndex < $1.orderIndex }
     }
 
-    private var resolvedColumns: [TimelineColumnItem] {
-        if let columns { return columns }
-        return (project.chapters ?? [])
-            .sorted { $0.orderIndex < $1.orderIndex }
-            .map { TimelineColumnItem(id: $0.id, title: $0.title) }
-    }
-
     var body: some View {
+        let tracks = tracks
+        let nodes = tracks.map(\.nodes)
+        let columns = TimelineColumns(Self.columnItems(of: project), tracks: nodes)
+        let data = zip(tracks, nodes).map { (id: $0.id, events: TimelineEdit.events(in: $1, columns: columns)) }
+        let count = CGFloat(columns.count)
+        let showsOrphans = columns.count == 0 || data.contains { $0.events.contains { max($0.start, $0.end ?? 0) >= count } }
+        let columnWidth = 260 * scale
+        let limit = count + (showsOrphans ? 1 : 0)
+        let rows = TimelineLayout.rows(data, columnWidth: columnWidth, limit: limit,
+                                       drag: drag, labelWidth: TimelineMetrics.labelWidth)
+
         HStack(spacing: 0) {
-            // ── Левая колонка: список треков ──────────────────────
-            trackList
-                .frame(width: 220)
-                .background(Color("PrimaryAccent"))
+            trackList(rows)
+                .listPanel(backdrop: Theme.Palette.editor, leadingDivider: leadingDivider)
+                // Уехавшие влево главы обрезаны, но ловили бы нажатия поверх списка
+                .contentShape(Rectangle())
+                .zIndex(1)
 
-            Rectangle()
-                .fill(Color("Border"))
-                .frame(width: 0.5)
+            VStack(spacing: 0) {
+                TimelineHeader(columns: columns, columnWidth: columnWidth,
+                               orphanTitle: showsOrphans ? (isScreenplay ? "Без сцены" : "Без главы") : nil,
+                               scroll: scroll, onOpen: links.openColumn)
 
-            // ── Правая часть: канвас + sidebar поверх ─────────────
-            ZStack(alignment: .trailing) {
-                TimelineCanvasScrollView(
-                    tracks: sorted,
-                    columns: resolvedColumns,
-                    scale: canvasScale,
-                    onSave: { try? modelContext.save() },
-                    onSelectNode: { sel in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            selectedNode = sel
-                        }
-                    }
+                TimelineCanvas(
+                    rows: rows, columns: columns, columnWidth: columnWidth, showsOrphans: showsOrphans,
+                    scroll: scroll, position: $position, selection: $selection, drag: $drag,
+                    onCreate: { create(in: $0, at: $1, columns: columns) },
+                    onDrop: { drop($0, columns: columns, columnWidth: columnWidth, limit: limit) },
+                    onNudge: { nudge($0, rows: rows, columns: columns) },
+                    onShorten: { shorten($0, rows: rows, columns: columns) },
+                    onDelete: { deletingEvent = $0 }
                 )
+                .overlay(alignment: .bottom) { footer(eventCount: rows.reduce(0) { $0 + $1.items.count }) }
+            }
+            .background(Theme.Palette.editor)
 
-                // Ползунок масштаба — правый нижний угол
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        TimelineScaleSlider(scale: $canvasScale)
-                            .frame(width: 220)
-                            .padding(12)
-                    }
-                }
-
-                // Sidebar поверх канваса
-                if let sel = selectedNode,
-                   sel.trackIdx < sorted.count {
-                    HStack(spacing: 0) {
-                        Rectangle()
-                            .fill(Color("Border"))
-                            .frame(width: 0.5)
-                        let track = sorted[sel.trackIdx]
-                        let closeSidebar = {
-                            withAnimation(.easeInOut(duration: 0.2)) { selectedNode = nil }
-                        }
-                        let saveFn = { try? modelContext.save() }
-                        if let builder = sidebarView {
-                            builder(track, sel.nodeID, { saveFn() }, closeSidebar)
-                        } else {
-                            TimelineNodeSidebarView(
-                                track: track,
-                                nodeID: sel.nodeID,
-                                project: project,
-                                onSave: { saveFn() },
-                                onClose: closeSidebar
-                            )
-                        }
-                    }
-                    .frame(width: 281)
-                    .background(Color("PrimaryAccent"))
+            if let id = selection, let track = track(of: id) {
+                Rectangle().fill(Theme.Palette.border).frame(width: 1)
+                TimelineEventPanel(track: track, eventID: id, project: project, columns: columns, links: links,
+                                   onDelete: { deletingEvent = id }, onClose: { selection = nil })
+                    .id(id)
+                    .frame(width: 300)
                     .transition(.move(edge: .trailing))
-                }
             }
+        }
+        .animation(.easeOut(duration: 0.2), value: selection == nil)
+        .onAppear { TimelineEdit.normalize(project, columns: Self.columnItems(of: project)) }
+        .onChange(of: scale) { old, new in keepCenter(from: old, to: new) }
+        .task(id: selection) {
+            // Ждём, пока появится полотно или сдвинется карточка справа
+            try? await Task.sleep(for: .milliseconds(260))
+            if !Task.isCancelled { reveal(selection, rows: rows) }
+        }
+        .alert("Удалить событие?", isPresented: isPresented($deletingEvent)) {
+            Button("Удалить", role: .destructive) { deletingEvent.map(deleteEvent) }
+            Button("Отмена", role: .cancel) { }
+        }
+        .alert("Удалить линию?", isPresented: isPresented($deletingTrack)) {
+            Button("Удалить", role: .destructive) { deletingTrack.map(deleteTrack) }
+            Button("Отмена", role: .cancel) { }
+        } message: {
+            Text("\(deletingTrack?.eventNodes.count ?? 0) событий")
         }
     }
 
-    // MARK: - Track List
+    private func isPresented<T>(_ item: Binding<T?>) -> Binding<Bool> {
+        Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
+    }
 
-    @ViewBuilder
-    private var trackList: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // ── Заголовок (высота = timelineHeaderHeight) ──────────
-            Text("Треки")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color("PrimaryText").opacity(0.4))
-                .textCase(.uppercase)
-                .tracking(0.8)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
-                .frame(height: timelineHeaderHeight, alignment: .bottom)
+    // MARK: Список линий
 
-            // ── Список ────────────────────────────────────────────
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(sorted, id: \.id) { track in
-                        TrackRow(
-                            track: track,
-                            onRename: {
-                                renamingTrack = track
-                                renamingTitle = track.title
-                            },
-                            onDelete: {
-                                // Если удаляем выбранный трек или открытый узел внутри него — сперва сбрасываем выделения и закрываем сайдбар
-                                if let sel = selectedNode, sel.trackIdx < sorted.count, sorted[sel.trackIdx].id == track.id {
-                                    withAnimation(.easeInOut(duration: 0.2)) { selectedNode = nil }
-                                }
-                                if let st = selectedTrack, st.id == track.id {
-                                    selectedTrack = nil
-                                }
-                                // Удаляем трек
-                                modelContext.delete(track)
-                                try? modelContext.save()
-                            }
-                        )
-                        .frame(height: timelineTrackHeight)
+    private func trackList(_ rows: [TimelineRow]) -> some View {
+        VStack(spacing: 0) {
+            ListHeader(title: "Линии") {
+                ListHeaderButton(icon: "plus", foreground: Theme.Palette.accent, help: "Новая линия") {
+                    isAddingTrack = true
+                }
+                .popover(isPresented: $isAddingTrack, arrowEdge: .bottom) {
+                    NewItemForm(title: "Новая линия", placeholder: "Название линии",
+                                onCancel: { isAddingTrack = false }) { title in
+                        addTrack(title)
+                        isAddingTrack = false
                     }
                 }
             }
-            .overlay {
-                if (project.timelineTracks ?? []).isEmpty {
-                    ZStack {
-                        Color("PrimaryAccent")
-                        VStack(spacing: 8) {
-                            Image(systemName: "calendar.day.timeline.left")
-                                .font(.system(size: 50))
-                                .foregroundStyle(Color("SecondaryText").opacity(0.3))
-                            Text("Треков пока нет")
-                                .font(.callout)
-                                .foregroundStyle(Color("SecondaryText"))
-                            Text("Нажмите «+» чтобы добавить")
-                                .font(.caption)
-                                .foregroundStyle(Color("SecondaryText").opacity(0.6))
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Theme.Palette.border).frame(height: 1)
+            }
+            .background(Theme.Palette.background)
+            .contentShape(Rectangle())
+            .zIndex(1)
+
+            if rows.isEmpty {
+                EmptyStateView(icon: "calendar.day.timeline.left", title: "Линий пока нет", hint: "Нажмите «+» чтобы добавить")
+            } else {
+                // Едет вместе с полотном, поэтому своей прокрутки нет
+                Color.clear
+                    .overlay(alignment: .top) {
+                        TimelineTrackRows(rows: rows, scroll: scroll) { row in
+                            if let track = tracks.first(where: { $0.id == row.id }) { trackRow(track, row) }
                         }
                     }
-                }
+                    .clipped()
             }
         }
-        .background(Color("PrimaryAccent"))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { isAdding = true } label: {
-                    GlassToolbarIcon("plus")
-                }
-                .buttonStyle(PressButtonStyle())
-                .help("Новая дорожка")
-                .popover(isPresented: $isAdding) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("Новый трек")
-                            .font(.headline)
-                            .foregroundStyle(Color("PrimaryText"))
-                        TextField("Название трека", text: $newTrackName)
-                            .textFieldStyle(.plain)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .frame(width: 220)
-                            .glassEffect(in: .rect(cornerRadius: 8))
-                            .onSubmit {
-                                if !newTrackName.trimmingCharacters(in: .whitespaces).isEmpty {
-                                    addTrack(); isAdding = false
-                                }
-                            }
-                        HStack {
-                            Button("Отмена") { newTrackName = ""; isAdding = false }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(Color("SecondaryText"))
-                            Spacer()
-                            Button("Создать") { addTrack(); isAdding = false }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(newTrackName.trimmingCharacters(in: .whitespaces).isEmpty)
-                        }
-                    }
-                    .padding(18)
-                }
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
-        .popover(isPresented: Binding(
-            get: { renamingTrack != nil },
-            set: { if !$0 { renamingTrack = nil } }
-        )) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Переименовать трек")
-                    .font(.headline)
-                    .foregroundStyle(Color("PrimaryText"))
-                TextField("Название", text: $renamingTitle)
-                    .textFieldStyle(.plain)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .frame(width: 220)
-                    .glassEffect(in: .rect(cornerRadius: 8))
-                HStack {
-                    Button("Отмена") { renamingTrack = nil }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color("SecondaryText"))
-                    Spacer()
-                    Button("Сохранить") {
-                        renamingTrack?.title = renamingTitle
-                        try? modelContext.save()
-                        renamingTrack = nil
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(renamingTitle.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            .padding(18)
-        }
+        .popover(isPresented: isPresented($renaming)) { renameForm }
     }
 
-    private func addTrack() {
-        let title = newTrackName.trimmingCharacters(in: .whitespaces)
-        guard !title.isEmpty else { return }
-        let track = TimelineTrack(title: title, orderIndex: (project.timelineTracks ?? []).count)
-        track.project = project
-        project.timelineTracks = (project.timelineTracks ?? []) + [track]
-        modelContext.insert(track)
-        try? modelContext.save()
-        newTrackName = ""
-    }
-}
-
-// MARK: - Track Row
-
-private struct TrackRow: View {
-    let track: TimelineTrack
-    let onRename: () -> Void
-    let onDelete: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "calendar.day.timeline.left")
-                .foregroundStyle(Color("SecondaryText").opacity(0.6))
-                .frame(width: 16)
-            Text(track.title.isEmpty ? "Без названия" : track.title)
-                .font(.body)
-                .foregroundStyle(Color("PrimaryText"))
-                .lineLimit(1)
-            Spacer()
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .contextMenu {
-            Button("Переименовать", action: onRename)
+    private func trackRow(_ track: TimelineTrack, _ row: TimelineRow) -> some View {
+        TimelineTrackRow(title: track.title, count: row.items.count) {
+            Button("Новое событие") { createInView(track.id) }
+            Button("Переименовать") {
+                newTitle = track.title
+                renaming = track
+            }
             Divider()
-            Button("Удалить", role: .destructive, action: onDelete)
+            Button("Удалить линию", role: .destructive) { deletingTrack = track }
+        }
+        .frame(height: row.height)
+    }
+
+    private var renameForm: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Переименовать линию")
+                .font(.headline)
+                .foregroundStyle(Theme.Palette.textPrimary)
+            TextField("Название линии", text: $newTitle)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .frame(width: 220)
+                .glassEffect(in: .rect(cornerRadius: 8))
+                .onSubmit(rename)
+            HStack {
+                Button("Отмена") { renaming = nil }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                Spacer()
+                Button("Сохранить", action: rename)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(18)
+    }
+
+    // MARK: Низ полотна
+
+    private func footer(eventCount: Int) -> some View {
+        HStack {
+            // Подсказка нужна, пока человек не создал первые события
+            if !tracks.isEmpty && eventCount < 3 {
+                Text("Двойной клик на линии создаёт событие")
+                    .font(.caption)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+            }
+            Spacer()
+            TimelineScaleSlider(scale: $scale)
+        }
+        .padding(Theme.Spacing.s)
+    }
+
+    // MARK: Прокрутка
+
+    /// При смене масштаба середина экрана остаётся на месте.
+    private func keepCenter(from old: CGFloat, to new: CGFloat) {
+        let half = scroll.viewport.width / 2
+        let x = max((scroll.offset.x + half) * new / old - half, 0)
+        position.scrollTo(x: x, y: scroll.offset.y)
+    }
+
+    private func reveal(_ id: UUID?, rows: [TimelineRow]) {
+        for row in rows {
+            guard let item = row.items.first(where: { $0.id == id }) else { continue }
+            let y = row.y + TimelineLayout.padding + CGFloat(item.lane) * TimelineLayout.laneStep
+            let frame = CGRect(x: item.x, y: y, width: min(item.width, 160), height: TimelineLayout.chipHeight)
+            let visible = CGRect(origin: scroll.offset, size: scroll.viewport)
+            guard !visible.contains(frame) else { return }
+            withAnimation(.easeOut(duration: 0.25)) {
+                position.scrollTo(x: max(frame.midX - visible.width / 2, 0), y: max(frame.midY - visible.height / 2, 0))
+            }
+            return
         }
     }
-}
-// MARK: - Scale Slider
 
-struct TimelineScaleSlider: View {
-    @Binding var scale: CGFloat
+    // MARK: События
+
+    private func track(of id: UUID) -> TimelineTrack? {
+        tracks.first { $0.eventNodes.contains { $0.id == id } }
+    }
+
+    private func edit(_ track: TimelineTrack?, _ change: (inout [TimelineNode]) -> Void) {
+        guard let track else { return }
+        var nodes = track.nodes
+        change(&nodes)
+        track.nodes = nodes
+        DeferredSave.schedule(modelContext)
+    }
+
+    private func create(in trackID: UUID, at position: CGFloat, columns: TimelineColumns) {
+        edit(tracks.first { $0.id == trackID }) {
+            selection = TimelineEdit.add(at: position, to: &$0, columns: columns)
+        }
+    }
+
+    /// Из меню линии: ставим событие в середину того, что видно.
+    private func createInView(_ trackID: UUID) {
+        let columns = TimelineColumns(Self.columnItems(of: project), tracks: tracks.map(\.nodes))
+        let middle = (scroll.offset.x + scroll.viewport.width / 2) / (260 * scale)
+        create(in: trackID, at: min(middle, max(CGFloat(columns.count) - 0.5, 0)), columns: columns)
+    }
+
+    private func move(_ id: UUID, start: CGFloat, end: CGFloat?, columns: TimelineColumns) {
+        edit(track(of: id)) { TimelineEdit.move(id, start: start, end: end, in: &$0, columns: columns) }
+    }
+
+    private func drop(_ drag: TimelineDrag, columns: TimelineColumns, columnWidth: CGFloat, limit: CGFloat) {
+        guard let track = track(of: drag.eventID),
+              let event = TimelineEdit.events(in: track.nodes, columns: columns).first(where: { $0.id == drag.eventID })
+        else { return }
+        let chip = TimelineLayout.chipWidth(TimelineMetrics.labelWidth(event.node.title), columnWidth: columnWidth)
+        let moved = TimelineLayout.moved(event, by: drag, chip: chip, columnWidth: columnWidth, limit: limit)
+        move(event.id, start: moved.start, end: moved.end, columns: columns)
+    }
+
+    private func event(_ id: UUID?, in rows: [TimelineRow]) -> TimelineEvent? {
+        rows.lazy.flatMap(\.items).first { $0.id == id }?.event
+    }
+
+    private func nudge(_ delta: CGFloat, rows: [TimelineRow], columns: TimelineColumns) {
+        guard let event = event(selection, in: rows) else { return }
+        let limit = CGFloat(columns.count) + (event.start >= CGFloat(columns.count) ? 1 : 0)
+        let moved = TimelineLayout.moved(event, by: TimelineDrag(eventID: event.id, kind: .move, delta: delta),
+                                         chip: 0, columnWidth: 1, limit: max(limit, 1))
+        move(event.id, start: moved.start, end: moved.end, columns: columns)
+    }
+
+    private func shorten(_ id: UUID, rows: [TimelineRow], columns: TimelineColumns) {
+        guard let event = event(id, in: rows) else { return }
+        move(id, start: event.start, end: nil, columns: columns)
+    }
+
+    private func deleteEvent(_ id: UUID) {
+        guard let track = track(of: id), let node = track.eventNodes.first(where: { $0.id == id }) else { return }
+        if selection == id { selection = nil }
+        trash(.timelineEvent, title: node.title, text: describe(node, line: track.title))
+        edit(track) { TimelineEdit.remove(id, from: &$0) }
+    }
+
+    // MARK: Линии
+
+    private func addTrack(_ title: String) {
+        // Не count: после удаления линии он может совпасть с номером существующей
+        let next = (tracks.map(\.orderIndex).max() ?? -1) + 1
+        let track = TimelineTrack(title: title, orderIndex: next)
+        modelContext.insert(track)
+        project.timelineTracks = (project.timelineTracks ?? []) + [track]
+        try? modelContext.save()
+    }
+
+    private func rename() {
+        let title = newTitle.trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty else { return }
+        renaming?.title = title
+        try? modelContext.save()
+        renaming = nil
+    }
+
+    private func deleteTrack(_ track: TimelineTrack) {
+        let events = track.eventNodes
+        if events.contains(where: { $0.id == selection }) { selection = nil }
+        trash(.timelineTrack, title: track.title,
+              text: events.map { describe($0, line: nil) }.joined(separator: "\n\n——\n\n"))
+        modelContext.delete(track)
+        try? modelContext.save()
+    }
+
+    // MARK: Корзина
+
+    private func trash(_ type: TrashItemType, title: String, text: String) {
+        modelContext.insert(TrashItem(type: type, projectTitle: project.title,
+                                      title: title.isEmpty ? "Без названия" : title, snapshot: text))
+    }
+
+    private func describe(_ node: TimelineNode, line: String?) -> String {
+        let people = (project.characters ?? []).filter { node.characterIDs.contains($0.id) }.map(\.name)
+        let roles = (project.screenRoles ?? []).filter { node.roleIDs.contains($0.id) }.map(\.name)
+        let places = (project.worldBuilding?.locations ?? []).filter { node.locationIDs.contains($0.id) }.map(\.name)
+        var lines = ["Событие: \(node.title.isEmpty ? "Без названия" : node.title)"]
+        if let line { lines.append("Линия: \(line)") }
+        if !people.isEmpty { lines.append("Персонажи: \(people.joined(separator: ", "))") }
+        if !roles.isEmpty  { lines.append("Роли: \(roles.joined(separator: ", "))") }
+        if !places.isEmpty { lines.append("Локации: \(places.joined(separator: ", "))") }
+        if !node.note.isEmpty { lines.append("\n\(node.note)") }
+        return lines.joined(separator: "\n")
+    }
+}
+
+// MARK: - Линии в списке
+
+private struct TimelineTrackRows<Row: View>: View {
+    let rows: [TimelineRow]
+    let scroll: TimelineScroll
+    @ViewBuilder let row: (TimelineRow) -> Row
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "minus")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color("AccentColor").opacity(0.8))
-                .onTapGesture {
-                    scale = max(0.25, scale - 0.25)
-                }
-            Slider(value: $scale, in: 0.25...4.0)
-                .tint(Color("AccentColor"))
-            Image(systemName: "plus")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color("AccentColor").opacity(0.8))
-                .onTapGesture {
-                    scale = min(4.0, scale + 0.25)
-                }
+        VStack(spacing: 0) {
+            ForEach(rows) { row($0) }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Color("Editor"))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(Color("Border"), lineWidth: 0.5)
-        )
+        .offset(y: -scroll.offset.y)
     }
 }
 
+private struct TimelineTrackRow<MenuItems: View>: View {
+    let title: String
+    let count: Int
+    @ViewBuilder let menu: MenuItems
+
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.xs) {
+            VStack(alignment: .leading, spacing: 2) {
+                (title.isEmpty ? Text("Без названия") : Text(verbatim: title))
+                    .font(.body)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .lineLimit(2)
+                Text("\(count) событий")
+                    .font(.caption)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+            }
+            Spacer(minLength: 0)
+            Menu { menu } label: {
+                GlassToolbarIcon("ellipsis", size: 24, iconSize: 12, foreground: Theme.Palette.textSecondary, glass: false)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .opacity(isHovered ? 1 : 0)
+            .help("Ещё")
+        }
+        .padding(.leading, Theme.Spacing.m)
+        .padding(.trailing, Theme.Spacing.s)
+        .padding(.top, Theme.Spacing.s)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .contentShape(Rectangle())
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Theme.Palette.border.opacity(0.6)).frame(height: 1)
+        }
+        .onHover { isHovered = $0 }
+        .contextMenu { menu }
+        .help(Text(verbatim: title))
+    }
+}

@@ -9,7 +9,7 @@ struct BookWorkspace: View {
     @State private var selectedCharacter: Character? = nil
     @State private var selectedChapter: Chapter? = nil
     @State private var worldPage: WorldPage = .overview
-    @State private var selectedTrack: TimelineTrack? = nil
+    @State private var selectedEvent: UUID? = nil
     @State private var textJump: TextJump? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -51,7 +51,22 @@ struct BookWorkspace: View {
         } detail: {
             Group {
             if selectedModule == .timeline {
-                TimelineWorkspaceView(project: project, selectedTrack: $selectedTrack)
+                TimelineWorkspaceView(
+                    project: project,
+                    selection: $selectedEvent,
+                    leadingDivider: columnVisibility != .detailOnly,
+                    links: TimelineLinks(
+                        openColumn: { id in
+                            selectedChapter = (project.chapters ?? []).first { $0.id == id }
+                            selectedModule = .manuscript
+                        },
+                        openCharacter: { character in
+                            selectedCharacter = character
+                            selectedModule = .characters
+                        },
+                        openWorld: openWorld
+                    )
+                )
                     .navigationTitle("")
             } else if selectedModule == .similar {
                 SimilarPlacesView(project: project, onOpen: open)
@@ -135,6 +150,8 @@ struct BookWorkspace: View {
                }
                .sharedBackgroundVisibility(.hidden)
            }
+        // Привязываем события к главам до того, как их успеют переставить
+        .onAppear { TimelineEdit.normalize(project, columns: TimelineWorkspaceView.columnItems(of: project)) }
         .onChange(of: selectedModule) { _, newModule in
             if newModule != .characters { selectedCharacter = nil }
             if newModule != .manuscript { /* сохраняем selectedChapter для навигации из поиска */ }
@@ -184,6 +201,7 @@ struct BookWorkspace: View {
                         selectedModule = .manuscript
                     },
                     onOpenWorld: openWorld,
+                    onOpenEvent: openEvent,
                     onDelete: { selectedCharacter = nil }
                 )
                 // Новая карточка для каждого персонажа: иначе поля и выбор фото
@@ -213,7 +231,8 @@ struct BookWorkspace: View {
                 onCharacterTap: { character in
                     selectedCharacter = character
                     selectedModule = .characters
-                }
+                },
+                onOpenEvent: openEvent
             )
         default:
             placeholderView(icon: "doc.text", text: "Выберите главу")
@@ -244,6 +263,11 @@ struct BookWorkspace: View {
         selectedModule = .manuscript
     }
 
+    private func openEvent(_ id: UUID) {
+        selectedEvent = id
+        selectedModule = .timeline
+    }
+
     private func openWorld(_ page: WorldPage) {
         worldPage = page
         selectedModule = .worldBuilding
@@ -256,6 +280,10 @@ struct BookWorkspace: View {
         }
         if selectedModule == .manuscript, selectedChapter != nil {
             selectedChapter = nil
+            return
+        }
+        if selectedModule == .timeline, selectedEvent != nil {
+            selectedEvent = nil
             return
         }
         if selectedModule == .worldBuilding, worldPage != .overview {

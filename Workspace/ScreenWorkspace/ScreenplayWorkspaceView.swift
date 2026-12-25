@@ -8,7 +8,7 @@ struct ScreenplayWorkspace: View {
     @State private var selectedModule: ScreenModule? = .screenplay
     @State private var selectedRole: ScreenRole? = nil
     @State private var selectedScene: ScreenScene? = nil
-    @State private var selectedTrack: TimelineTrack? = nil
+    @State private var selectedEvent: UUID? = nil
 
     @State private var showSceneInfo = false
     @Environment(\.dismiss) private var dismiss
@@ -53,21 +53,18 @@ struct ScreenplayWorkspace: View {
             } else if selectedModule == .timeline {
                 TimelineWorkspaceView(
                     project: project,
-                    selectedTrack: $selectedTrack,
-                    columns: (project.scenes ?? [])
-                        .sorted { $0.orderIndex < $1.orderIndex }
-                        .map { TimelineColumnItem(id: $0.id, title: $0.title) },
-                    sidebarView: { track, nodeID, save, close in
-                        AnyView(
-                            ScreenTimelineNodeSidebarView(
-                                track: track,
-                                nodeID: nodeID,
-                                project: project,
-                                onSave: save,
-                                onClose: close
-                            )
-                        )
-                    }
+                    selection: $selectedEvent,
+                    leadingDivider: columnVisibility != .detailOnly,
+                    links: TimelineLinks(
+                        openColumn: { id in
+                            selectedScene = (project.scenes ?? []).first { $0.id == id }
+                            selectedModule = .screenplay
+                        },
+                        openRole: { role in
+                            selectedRole = role
+                            selectedModule = .roles
+                        }
+                    )
                 )
                 .navigationTitle("")
             } else if selectedModule == .search {
@@ -147,6 +144,8 @@ struct ScreenplayWorkspace: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
+        // Привязываем события к сценам до того, как их успеют переставить
+        .onAppear { TimelineEdit.normalize(project, columns: TimelineWorkspaceView.columnItems(of: project)) }
         .onChange(of: selectedModule) { _, newModule in
             if newModule != .roles      { selectedRole = nil }
             if newModule != .screenplay { /* сохраняем selectedScene для навигации */ }
@@ -214,6 +213,10 @@ struct ScreenplayWorkspace: View {
                         selectedScene = scene
                         selectedModule = .screenplay
                     },
+                    onOpenEvent: { id in
+                        selectedEvent = id
+                        selectedModule = .timeline
+                    },
                     onDelete: { selectedRole = nil }
                 )
                 .id(role.persistentModelID)
@@ -244,6 +247,10 @@ struct ScreenplayWorkspace: View {
     private func handleBack() {
         if selectedModule == .roles, selectedRole != nil {
             selectedRole = nil
+            return
+        }
+        if selectedModule == .timeline, selectedEvent != nil {
+            selectedEvent = nil
             return
         }
         if selectedModule == .screenplay, selectedScene != nil {

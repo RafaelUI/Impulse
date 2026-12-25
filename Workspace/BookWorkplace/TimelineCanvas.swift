@@ -1,515 +1,367 @@
 import SwiftUI
 import AppKit
 
-// MARK: - Общие константы
+// MARK: - Прокрутка
+//
+// Отдельный объект, а не @State полотна: сдвиг меняется на каждом кадре, и читать его должны
+// только шапка и список линий, а не всё полотно с событиями.
 
-let timelineTrackHeight: CGFloat = 70
-let timelineHeaderHeight: CGFloat = 52
-/// Ширина одной колонки главы в логических координатах
-let chapterColumnWidth: CGFloat = 300
-
-// MARK: - Абстрактный элемент колонки таймлайна
-
-/// Минимальный тип для отображения колонок в шапке канваса.
-/// Конвертируйте Chapter или ScreenScene через .asTimelineColumn.
-struct TimelineColumnItem: Identifiable {
-    let id: UUID
-    let title: String
+@Observable
+final class TimelineScroll {
+    var offset: CGPoint = .zero
+    var viewport: CGSize = .zero
 }
 
-private let crossRadius: CGFloat = 6
-private let lineStroke: CGFloat = 3
-private let hitRadius: CGFloat = 12
-private let arrowStep: CGFloat = 1
+enum TimelineMetrics {
+    /// Как у шапки списка слева.
+    static let headerHeight: CGFloat = 44
 
-// MARK: - Scroll-обёртка
+    private static var cache: [String: CGFloat] = [:]
 
-struct TimelineCanvasScrollView: View {
-    var tracks: [TimelineTrack]
-    var columns: [TimelineColumnItem]
-    var scale: CGFloat = 1.0
-    var onSave: () -> Void
-    /// Вызывается при выборе/снятии выбора узла: (trackIdx, nodeID) или nil
-    var onSelectNode: ((Int, UUID)?) -> Void = { _ in }
+    /// Ширина короткой метки: точка, название и поля.
+    static func labelWidth(_ title: String) -> CGFloat {
+        if let width = cache[title] { return width }
+        let text = title.isEmpty ? "Без названия" : title
+        let font = NSFont.preferredFont(forTextStyle: .callout)
+        let width = ceil((text as NSString).size(withAttributes: [.font: font]).width) + 34
+        if cache.count > 2000 { cache.removeAll() }
+        cache[title] = width
+        return width
+    }
+}
 
-    @AppStorage("timelineDotRadius") private var dotRadiusSetting: Double = 7
+// MARK: - Полотно
+
+struct TimelineCanvas: View {
+    let rows: [TimelineRow]
+    let columns: TimelineColumns
+    let columnWidth: CGFloat
+    /// Показана ли колонка «Без главы».
+    let showsOrphans: Bool
+    let scroll: TimelineScroll
+    @Binding var position: ScrollPosition
+    @Binding var selection: UUID?
+    @Binding var drag: TimelineDrag?
+    let onCreate: (_ track: UUID, _ position: CGFloat) -> Void
+    let onDrop: (TimelineDrag) -> Void
+    let onNudge: (CGFloat) -> Void
+    let onShorten: (UUID) -> Void
+    let onDelete: (UUID) -> Void
+
+    @FocusState private var isFocused: Bool
+    @State private var pointer = PointerBox()
+
+    /// Последнее место курсора — для «Новое событие» в контекстном меню. Класс, чтобы
+    /// движение мыши не перерисовывало полотно.
+    private final class PointerBox { var point: CGPoint = .zero }
+
+    private var columnCount: Int { columns.count + (showsOrphans ? 1 : 0) }
+    private var width: CGFloat { CGFloat(columnCount) * columnWidth }
+    private var height: CGFloat { rows.last.map { $0.y + $0.height } ?? 0 }
 
     var body: some View {
         GeometryReader { geo in
-            ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                // Минимум: количество колонок * ширина * scale. Если пусто — 5 пустых колонок.
-                let colCount = max(columns.count, 5)
-                let canvasW = max(geo.size.width, CGFloat(colCount) * chapterColumnWidth * scale)
-                let canvasH = max(geo.size.height, timelineHeaderHeight + CGFloat(tracks.count) * timelineTrackHeight)
-                ZStack(alignment: .topLeading) {
-                    // Основной NSView (без полосы колонок — только разделители и треки)
-                    TimelineCanvasView(
-                        tracks: tracks, columns: columns,
-                        scale: scale,
-                        dotRadius: CGFloat(dotRadiusSetting),
-                        onSave: onSave, onSelectNode: onSelectNode
-                    )
-                    .frame(width: canvasW, height: canvasH)
+            let size = CGSize(width: max(width + 40, geo.size.width), height: max(height, geo.size.height))
 
-                    // SwiftUI-полоса колонок поверх
-                    ColumnHeaderStrip(columns: columns, scale: scale, totalColumns: colCount)
-                        .frame(width: canvasW, height: timelineHeaderHeight)
-                        .allowsHitTesting(false)
+            ScrollView([.horizontal, .vertical]) {
+                ZStack(alignment: .topLeading) {
+                    background
+                    grid(size)
+                    ForEach(rows) { row in
+                        ForEach(row.items) { item in
+                            chip(item, in: row)
+                        }
+                    }
                 }
-                .frame(width: canvasW, height: canvasH)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .coordinateSpace(.named("timeline"))
+            }
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGRect.self) { CGRect(origin: $0.contentOffset, size: $0.containerSize) } action: { _, rect in
+                scroll.offset = rect.origin
+                scroll.viewport = rect.size
             }
         }
-        .background(Color("Editor"))
+        .focusable()
+        .focusEffectDisabled()
+        .focused($isFocused)
+        .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { press in
+            guard selection != nil else { return .ignored }
+            onNudge((press.key == .leftArrow ? -4 : 4) / columnWidth)
+            return .handled
+        }
+        .onKeyPress(keys: [.delete, .deleteForward]) { _ in
+            guard let selection else { return .ignored }
+            onDelete(selection)
+            return .handled
+        }
+        .onKeyPress(.escape) {
+            guard selection != nil else { return .ignored }
+            selection = nil
+            return .handled
+        }
+    }
+
+    // MARK: Фон
+
+    private var background: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2, coordinateSpace: .named("timeline")) { create(at: $0) }
+            .simultaneousGesture(TapGesture().onEnded {
+                isFocused = true
+                selection = nil
+            })
+            .onContinuousHover(coordinateSpace: .named("timeline")) { phase in
+                if case .active(let point) = phase { pointer.point = point }
+            }
+            .contextMenu {
+                Button("Новое событие") { create(at: pointer.point) }
+                    .disabled(rows.isEmpty)
+            }
+    }
+
+    private func create(at point: CGPoint) {
+        guard let row = rows.first(where: { point.y >= $0.y && point.y < $0.y + $0.height }) else { return }
+        onCreate(row.id, min(max(point.x / columnWidth, 0), CGFloat(columnCount) - 0.001))
+    }
+
+    private func grid(_ size: CGSize) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(1..<max(columnCount + 1, 2), id: \.self) { i in
+                Rectangle()
+                    .frame(width: 1, height: size.height)
+                    .offset(x: CGFloat(i) * columnWidth)
+            }
+            ForEach(rows) { row in
+                Rectangle()
+                    .frame(width: size.width, height: 1)
+                    .offset(y: row.y + row.height - 1)
+            }
+        }
+        .foregroundStyle(Theme.Palette.border.opacity(0.6))
+        .allowsHitTesting(false)
+    }
+
+    // MARK: Событие
+
+    private func chip(_ item: TimelineRow.Item, in row: TimelineRow) -> some View {
+        let id = item.event.id
+        return TimelineChip(
+            title: item.event.node.title,
+            note: item.event.node.note,
+            isRange: item.event.end != nil,
+            isSelected: selection == id,
+            isDragging: drag?.eventID == id,
+            width: item.width,
+            onSelect: {
+                isFocused = true
+                selection = id
+            },
+            onDrag: { kind, shift in
+                drag = TimelineDrag(eventID: id, kind: kind, delta: shift / columnWidth)
+            },
+            onDrop: { kind, shift in
+                onDrop(TimelineDrag(eventID: id, kind: kind, delta: shift / columnWidth))
+                drag = nil
+            },
+            onShorten: { onShorten(id) },
+            onDelete: { onDelete(id) }
+        )
+        .offset(x: item.x, y: row.y + TimelineLayout.padding + CGFloat(item.lane) * TimelineLayout.laneStep)
+        .zIndex(drag?.eventID == id || selection == id ? 1 : 0)
     }
 }
 
-// MARK: - SwiftUI-полоса колонок с Liquid Glass
+// MARK: - Метка события
 
-struct ColumnHeaderStrip: View {
-    var columns: [TimelineColumnItem]
-    var scale: CGFloat
-    var totalColumns: Int = 5
-    var emptyLabel: LocalizedStringKey = "Нет элементов"
+private struct TimelineChip: View {
+    let title: String
+    let note: String
+    let isRange: Bool
+    let isSelected: Bool
+    let isDragging: Bool
+    let width: CGFloat
+    let onSelect: () -> Void
+    let onDrag: (TimelineDrag.Kind, CGFloat) -> Void
+    let onDrop: (TimelineDrag.Kind, CGFloat) -> Void
+    let onShorten: () -> Void
+    let onDelete: () -> Void
+
+    @State private var isHovered = false
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Theme.Radius.small + 2, style: .continuous)
+    }
 
     var body: some View {
-        let colW = chapterColumnWidth * scale
-        let chipH: CGFloat = 34
-        let chipInset: CGFloat = 6
+        HStack(spacing: 6) {
+            Capsule()
+                .fill(Theme.Palette.accent)
+                .frame(width: isRange ? 3 : 6, height: isRange ? 14 : 6)
+            (title.isEmpty ? Text("Без названия") : Text(verbatim: title))
+                .font(.callout)
+                .foregroundStyle(isSelected ? Theme.Palette.accent
+                                 : title.isEmpty ? Theme.Palette.textSecondary : Theme.Palette.textPrimary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.Spacing.xs)
+        .frame(width: width, height: TimelineLayout.chipHeight)
+        .background {
+            shape.fill(Theme.Palette.surface)
+            if isSelected { shape.fill(Theme.Palette.accent.opacity(0.14)) }
+        }
+        .overlay(shape.strokeBorder(border, lineWidth: 1))
+        .contentShape(shape)
+        .onTapGesture(perform: onSelect)
+        .gesture(dragGesture(.move))
+        .overlay(alignment: .leading) { if isRange { handle(.start) } }
+        .overlay(alignment: .trailing) { handle(.end) }
+        .onHover { isHovered = $0 }
+        .help(Text(verbatim: note.isEmpty ? title : "\(title)\n\n\(TextPreview.snippet(note))"))
+        .contextMenu {
+            if isRange { Button("Сделать коротким", action: onShorten) }
+            Button("Удалить событие", role: .destructive, action: onDelete)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title.isEmpty ? Text("Без названия") : Text(verbatim: title))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, onSelect)
+    }
 
-        ZStack(alignment: .topLeading) {
-            Color("PrimaryAccent")
+    private var border: Color {
+        if isSelected || isDragging { return Theme.Palette.accent }
+        return isHovered ? Theme.Palette.accent.opacity(0.4) : Theme.Palette.border
+    }
 
-            if columns.isEmpty {
-                Text(emptyLabel)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color("SecondaryText").opacity(0.4))
-                    .frame(height: timelineHeaderHeight)
-                    .padding(.leading, 16)
-            } else {
-                ForEach(Array(columns.enumerated()), id: \.element.id) { idx, column in
-                    let colStartX = CGFloat(idx) * colW
+    /// Край, за который событие растягивают.
+    private func handle(_ kind: TimelineDrag.Kind) -> some View {
+        Capsule()
+            .fill(Theme.Palette.accent.opacity(isHovered || isSelected ? 0.7 : 0))
+            .frame(width: 2, height: 12)
+            .frame(width: 9, height: TimelineLayout.chipHeight)
+            .contentShape(Rectangle())
+            .pointerStyle(.frameResize(position: kind == .start ? .leading : .trailing))
+            .gesture(dragGesture(kind))
+    }
 
-                    if idx > 0 {
-                        Rectangle()
-                            .fill(Color("Border"))
-                            .frame(width: 0.5, height: timelineHeaderHeight)
-                            .offset(x: colStartX)
+    private func dragGesture(_ kind: TimelineDrag.Kind) -> some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .named("timeline"))
+            .onChanged { onDrag(kind, $0.translation.width) }
+            .onEnded { onDrop(kind, $0.translation.width) }
+    }
+}
+
+// MARK: - Шапка с главами
+
+struct TimelineHeader: View {
+    let columns: TimelineColumns
+    let columnWidth: CGFloat
+    /// nil — все события при главах, лишняя колонка не нужна.
+    let orphanTitle: LocalizedStringKey?
+    let scroll: TimelineScroll
+    let onOpen: (UUID) -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: TimelineMetrics.headerHeight)
+            .overlay(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    ForEach(visible, id: \.self) { i in
+                        Group {
+                            if i < columns.count {
+                                TimelineHeaderCell(number: i + 1, title: columns.items[i].title) {
+                                    onOpen(columns.items[i].id)
+                                }
+                            } else if let orphanTitle {
+                                Text(orphanTitle)
+                                    .font(.callout)
+                                    .foregroundStyle(Theme.Palette.textSecondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, Theme.Spacing.s)
+                            }
+                        }
+                        .frame(width: columnWidth, height: TimelineMetrics.headerHeight)
+                        .overlay(alignment: .trailing) {
+                            Rectangle().fill(Theme.Palette.border.opacity(0.6)).frame(width: 1)
+                        }
+                        .offset(x: CGFloat(i) * columnWidth + 0.5)
                     }
-
-                    Text(column.title.isEmpty ? "Без названия" : column.title)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Color("PrimaryText"))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .padding(.horizontal, 10)
-                        .frame(
-                            width: max(colW - chipInset * 2, 40),
-                            height: chipH,
-                            alignment: .leading
-                        )
-                        .glassEffect(.impulse, in: .capsule)
-                        .offset(
-                            x: colStartX + chipInset,
-                            y: (timelineHeaderHeight - chipH) / 2
-                        )
                 }
+                .offset(x: -scroll.offset.x)
             }
-        }
+            .clipped()
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Theme.Palette.border).frame(height: 1)
+            }
+    }
+
+    /// Рисуем только то, что видно: глав могут быть сотни.
+    private var visible: [Int] {
+        let total = columns.count + (orphanTitle == nil ? 0 : 1)
+        let first = max(Int(scroll.offset.x / columnWidth) - 1, 0)
+        let last = min(Int((scroll.offset.x + max(scroll.viewport.width, 2000)) / columnWidth) + 1, total)
+        return first < last ? Array(first..<last) : []
     }
 }
 
-// MARK: - Расширение: декодирование/кодирование узлов
+private struct TimelineHeaderCell: View {
+    let number: Int
+    let title: String
+    let onOpen: () -> Void
 
-extension TimelineTrack {
-    var nodes: [TimelineNode] {
-        get { (try? JSONDecoder().decode([TimelineNode].self, from: nodesData)) ?? [] }
-        set { nodesData = (try? JSONEncoder().encode(newValue)) ?? Data() }
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 6) {
+                Text(verbatim: "\(number)")
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.Palette.textSecondary)
+                (title.isEmpty ? Text("Без названия") : Text(verbatim: title))
+                    .foregroundStyle(isHovered ? Theme.Palette.accent : Theme.Palette.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(.callout)
+            .padding(.horizontal, Theme.Spacing.s)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .help(Text(verbatim: title))
     }
 }
 
-// MARK: - NSViewRepresentable
+// MARK: - Масштаб
 
-struct TimelineCanvasView: NSViewRepresentable {
-    var tracks: [TimelineTrack]
-    var columns: [TimelineColumnItem]
-    var scale: CGFloat = 1.0
-    var dotRadius: CGFloat = 7
-    var onSave: () -> Void
-    var onSelectNode: ((Int, UUID)?) -> Void = { _ in }
+struct TimelineScaleSlider: View {
+    @Binding var scale: CGFloat
+    static let range: ClosedRange<CGFloat> = 0.25...4
 
-    func makeNSView(context: Context) -> TimelineNSCanvasView {
-        let v = TimelineNSCanvasView()
-        v.tracks = tracks; v.columns = columns
-        v.scale = scale
-        v.dotRadius = dotRadius
-        v.onSave = onSave; v.onSelectNode = onSelectNode
-        return v
+    var body: some View {
+        HStack(spacing: Theme.Spacing.xxs) {
+            step("minus", by: -0.25)
+            Slider(value: $scale, in: Self.range)
+                .controlSize(.small)
+                .tint(Theme.Palette.accent)
+                .frame(width: 130)
+                .accessibilityLabel(Text("Масштаб"))
+            step("plus", by: 0.25)
+        }
+        .padding(.horizontal, Theme.Spacing.xxs)
+        .frame(height: 36)
+        .glassCapsule()
     }
 
-    func updateNSView(_ v: TimelineNSCanvasView, context: Context) {
-        v.tracks = tracks; v.columns = columns
-        v.scale = scale
-        v.dotRadius = dotRadius
-        v.onSave = onSave; v.onSelectNode = onSelectNode
-        v.needsDisplay = true
+    private func step(_ icon: String, by delta: CGFloat) -> some View {
+        Button { scale = min(max(scale + delta, Self.range.lowerBound), Self.range.upperBound) } label: {
+            GlassToolbarIcon(icon, size: 28, iconSize: 12, foreground: Theme.Palette.textSecondary, glass: false)
+        }
+        .buttonStyle(PressButtonStyle())
     }
 }
-
-// MARK: - NSView
-
-final class TimelineNSCanvasView: NSView {
-
-    var tracks: [TimelineTrack] = []      { didSet { needsDisplay = true; updateTrackingArea() } }
-    var columns: [TimelineColumnItem] = [] { didSet { needsDisplay = true } }
-    var scale: CGFloat = 1.0         { didSet { needsDisplay = true } }
-    var dotRadius: CGFloat = 7       { didSet { needsDisplay = true } }
-    var onSave: (() -> Void)?
-    var onSelectNode: ((Int, UUID)?) -> Void = { _ in }
-
-    /// Конвертирует логическую X-координату узла в экранную
-    private func screenX(_ logicalX: CGFloat) -> CGFloat { logicalX * scale }
-    /// Конвертирует экранную X-координату в логическую
-    private func logicalX(_ screenX: CGFloat) -> CGFloat { screenX / scale }
-
-    // Выбранная точка (для перемещения клавиатурой)
-    private var selectedPoint: (trackIdx: Int, nodeID: UUID)?
-    // Точка под курсором (для показа крестика)
-    private var hoveredPoint: (trackIdx: Int, nodeID: UUID)?
-    // Drag перемещения точки мышью
-    private var dragState: (trackIdx: Int, nodeID: UUID, offsetX: CGFloat)?
-
-    private var trackingArea: NSTrackingArea?
-
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
-
-    // MARK: Tracking area
-
-    private func updateTrackingArea() {
-        if let old = trackingArea { removeTrackingArea(old) }
-        let a = NSTrackingArea(rect: bounds,
-                               options: [.activeInKeyWindow, .mouseMoved, .mouseEnteredAndExited],
-                               owner: self, userInfo: nil)
-        addTrackingArea(a); trackingArea = a
-    }
-
-    override func updateTrackingAreas() { super.updateTrackingAreas(); updateTrackingArea() }
-
-    // MARK: Y helpers
-
-    private func trackMidY(for i: Int) -> CGFloat {
-        timelineHeaderHeight + CGFloat(i) * timelineTrackHeight + timelineTrackHeight / 2
-    }
-
-    private func trackIndex(for y: CGFloat) -> Int? {
-        let offset = y - timelineHeaderHeight
-        guard offset >= 0 else { return nil }
-        let i = Int(offset / timelineTrackHeight)
-        return (i >= 0 && i < tracks.count) ? i : nil
-    }
-
-    // MARK: Draw
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-
-        (NSColor(named: "Editor") ?? .textBackgroundColor).setFill()
-        ctx.fill(bounds)
-
-        drawColumnBackgrounds(ctx: ctx)
-
-        // Горизонтальный разделитель под полосой глав
-        ctx.setStrokeColor((NSColor(named: "Border") ?? .separatorColor).cgColor)
-        ctx.setLineWidth(0.5)
-        ctx.move(to: CGPoint(x: 0, y: timelineHeaderHeight))
-        ctx.addLine(to: CGPoint(x: bounds.width, y: timelineHeaderHeight))
-        ctx.strokePath()
-
-        let accent = NSColor(named: "AccentColor") ?? .controlAccentColor
-
-        for (i, track) in tracks.enumerated() {
-            let midY = trackMidY(for: i)
-
-            // Направляющая
-            ctx.setStrokeColor((NSColor(named: "Border") ?? .separatorColor).cgColor)
-            ctx.setLineWidth(0.5)
-            ctx.move(to: CGPoint(x: 0, y: midY))
-            ctx.addLine(to: CGPoint(x: bounds.width, y: midY))
-            ctx.strokePath()
-
-            let nodes = track.nodes
-
-            // Рисуем линии (один раз на пару, чтобы не дублировать)
-            var drawnPairs = Set<UUID>()
-            for node in nodes {
-                guard let lid = node.linkedID,
-                      let partner = nodes.first(where: { $0.id == lid }),
-                      !drawnPairs.contains(node.id) else { continue }
-                drawLine(ctx: ctx, fromX: screenX(node.x), toX: screenX(partner.x), y: midY, color: accent)
-                drawnPairs.insert(node.id)
-                drawnPairs.insert(lid)
-            }
-
-            // Рисуем точки поверх линий
-            for node in nodes {
-                if let sel = selectedPoint, sel.trackIdx == i, sel.nodeID == node.id {
-                    drawSelection(ctx: ctx, x: screenX(node.x), y: midY)
-                }
-                drawDot(ctx: ctx, x: screenX(node.x), y: midY, color: accent)
-                if let h = hoveredPoint, h.trackIdx == i, h.nodeID == node.id {
-                    drawCross(ctx: ctx, x: screenX(node.x), y: midY)
-                }
-            }
-        }
-    }
-
-    // MARK: Draw helpers
-
-    /// Рисует только структурные элементы колонок: фон и вертикальные разделители.
-    /// Заголовки колонок рисуются в SwiftUI-слое (ColumnHeaderStrip).
-    private func drawColumnBackgrounds(ctx: CGContext) {
-        guard !columns.isEmpty else { return }
-        let colW = chapterColumnWidth * scale
-        let totalH = bounds.height
-        let accent = NSColor(named: "AccentColor") ?? .controlAccentColor
-        let borderColor = (NSColor(named: "Border") ?? .separatorColor).cgColor
-
-        for (idx, _) in columns.enumerated() {
-            let colStartX = CGFloat(idx) * colW
-
-            // Чередующийся лёгкий фон нечётных колонок
-            if idx % 2 == 1 {
-                ctx.setFillColor(accent.withAlphaComponent(0.035).cgColor)
-                ctx.fill(CGRect(x: colStartX, y: timelineHeaderHeight, width: colW, height: totalH - timelineHeaderHeight))
-            }
-
-            // Вертикальный разделитель (кроме первой колонки)
-            if idx > 0 {
-                ctx.setStrokeColor(borderColor)
-                ctx.setLineWidth(0.5)
-                ctx.move(to: CGPoint(x: colStartX, y: timelineHeaderHeight))
-                ctx.addLine(to: CGPoint(x: colStartX, y: totalH))
-                ctx.strokePath()
-            }
-        }
-    }
-
-    private func drawLine(ctx: CGContext, fromX: CGFloat, toX: CGFloat, y: CGFloat, color: NSColor) {
-        ctx.setStrokeColor(color.cgColor)
-        ctx.setLineWidth(lineStroke)
-        ctx.setLineCap(.round)
-        ctx.move(to: CGPoint(x: fromX, y: y))
-        ctx.addLine(to: CGPoint(x: toX, y: y))
-        ctx.strokePath()
-    }
-
-    private func drawDot(ctx: CGContext, x: CGFloat, y: CGFloat, color: NSColor) {
-        ctx.setFillColor(color.cgColor)
-        ctx.fillEllipse(in: CGRect(x: x - dotRadius, y: y - dotRadius,
-                                   width: dotRadius * 2, height: dotRadius * 2))
-    }
-
-    private func drawSelection(ctx: CGContext, x: CGFloat, y: CGFloat) {
-        let r = dotRadius + 5
-        ctx.setFillColor(NSColor.systemGray.withAlphaComponent(0.25).cgColor)
-        ctx.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
-    }
-
-    private func drawCross(ctx: CGContext, x: CGFloat, y: CGFloat) {
-        let cy = y - dotRadius - crossRadius - 3
-        ctx.setFillColor(NSColor.systemGray.withAlphaComponent(0.75).cgColor)
-        ctx.fillEllipse(in: CGRect(x: x - crossRadius, y: cy - crossRadius,
-                                   width: crossRadius * 2, height: crossRadius * 2))
-        ctx.setStrokeColor(NSColor.white.cgColor)
-        ctx.setLineWidth(1.5); ctx.setLineCap(.round)
-        let d = crossRadius * 0.5
-        ctx.move(to: CGPoint(x: x - d, y: cy - d)); ctx.addLine(to: CGPoint(x: x + d, y: cy + d)); ctx.strokePath()
-        ctx.move(to: CGPoint(x: x + d, y: cy - d)); ctx.addLine(to: CGPoint(x: x - d, y: cy + d)); ctx.strokePath()
-    }
-
-    // MARK: Hit testing
-
-    private func findNode(at pt: CGPoint) -> (trackIdx: Int, nodeID: UUID)? {
-        guard let tIdx = trackIndex(for: pt.y) else { return nil }
-        let midY = trackMidY(for: tIdx)
-        guard abs(pt.y - midY) <= hitRadius else { return nil }
-        let lx = logicalX(pt.x)
-        let nodes = tracks[tIdx].nodes
-        // Сначала ищем точку
-        for node in nodes {
-            if abs(lx - node.x) <= hitRadius / scale { return (tIdx, node.id) }
-        }
-        // Потом — попадание по линии между двумя связанными точками
-        var checked = Set<UUID>()
-        for node in nodes {
-            guard let lid = node.linkedID, !checked.contains(node.id),
-                  let partner = nodes.first(where: { $0.id == lid }) else { continue }
-            checked.insert(node.id); checked.insert(lid)
-            let minX = min(node.x, partner.x)
-            let maxX = max(node.x, partner.x)
-            if lx >= minX && lx <= maxX {
-                return (tIdx, node.id)
-            }
-        }
-        return nil
-    }
-
-    private func findCrossHit(at pt: CGPoint) -> (trackIdx: Int, nodeID: UUID)? {
-        guard let tIdx = trackIndex(for: pt.y) else { return nil }
-        let midY = trackMidY(for: tIdx)
-        let crossY = midY - dotRadius - crossRadius - 3
-        let lx = logicalX(pt.x)
-        for node in tracks[tIdx].nodes {
-            if abs(lx - node.x) <= (crossRadius + 4) / scale, abs(pt.y - crossY) <= crossRadius + 4 {
-                return (tIdx, node.id)
-            }
-        }
-        return nil
-    }
-
-    // MARK: Mouse
-
-    override func mouseDown(with event: NSEvent) {
-        let pt = convert(event.locationInWindow, from: nil)
-
-        // Крестик → удаление
-        if let cross = findCrossHit(at: pt) {
-            deleteNode(trackIdx: cross.trackIdx, nodeID: cross.nodeID)
-            return
-        }
-
-        // Попадание по точке → выделяем + готовимся к drag
-        if let hit = findNode(at: pt) {
-            selectedPoint = (hit.trackIdx, hit.nodeID)
-            let nodeX = tracks[hit.trackIdx].nodes.first(where: { $0.id == hit.nodeID })?.x ?? logicalX(pt.x)
-            // offsetX хранится в логических координатах
-            dragState = (hit.trackIdx, hit.nodeID, logicalX(pt.x) - nodeX)
-            window?.makeFirstResponder(self)
-            onSelectNode((hit.trackIdx, hit.nodeID))
-            needsDisplay = true
-            return
-        }
-
-        // Снимаем выделение при клике по пустому месту
-        if selectedPoint != nil {
-            selectedPoint = nil
-            onSelectNode(nil)
-            needsDisplay = true
-        }
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let drag = dragState else { return }
-        let pt = convert(event.locationInWindow, from: nil)
-        let newX = logicalX(pt.x) - drag.offsetX
-
-        let track = tracks[drag.trackIdx]
-        var nodes = track.nodes
-        guard let idx = nodes.firstIndex(where: { $0.id == drag.nodeID }) else { return }
-        nodes[idx].x = newX
-        track.nodes = nodes
-        // Не вызываем onSave() на каждом событии drag — только при mouseUp
-        needsDisplay = true
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        guard dragState != nil else { return }
-        dragState = nil
-        onSave?()
-        needsDisplay = true
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        let pt = convert(event.locationInWindow, from: nil)
-        guard let tIdx = trackIndex(for: pt.y) else { return }
-        let midY = trackMidY(for: tIdx)
-        guard abs(pt.y - midY) <= hitRadius else { return }
-
-        // Создаём две точки со взаимной ссылкой (событие с диапазоном)
-        let defaultSpan: CGFloat = 80
-        let lx = logicalX(pt.x)
-        var nodeA = TimelineNode(x: lx - defaultSpan / 2)
-        var nodeB = TimelineNode(x: lx + defaultSpan / 2)
-        nodeA.linkedID = nodeB.id; nodeA.eventType = .range
-        nodeB.linkedID = nodeA.id; nodeB.eventType = .range
-        // (NodeEventType.range — событие с диапазоном)
-
-        let track = tracks[tIdx]
-        var nodes = track.nodes
-        nodes.append(nodeA)
-        nodes.append(nodeB)
-        track.nodes = nodes
-        onSave?()
-        needsDisplay = true
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        let pt = convert(event.locationInWindow, from: nil)
-        if let hit = findNode(at: pt) {
-            if hoveredPoint?.trackIdx != hit.trackIdx || hoveredPoint?.nodeID != hit.nodeID {
-                hoveredPoint = (hit.trackIdx, hit.nodeID)
-                needsDisplay = true
-            }
-        } else if hoveredPoint != nil {
-            hoveredPoint = nil; needsDisplay = true
-        }
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        if hoveredPoint != nil { hoveredPoint = nil; needsDisplay = true }
-    }
-
-    // MARK: Keyboard
-
-    override func keyDown(with event: NSEvent) {
-        guard let sel = selectedPoint else { super.keyDown(with: event); return }
-        let leftArrow = 123; let rightArrow = 124
-        guard event.keyCode == UInt16(leftArrow) || event.keyCode == UInt16(rightArrow) else {
-            super.keyDown(with: event); return
-        }
-        let delta: CGFloat = event.keyCode == UInt16(leftArrow) ? -arrowStep : arrowStep
-
-        let track = tracks[sel.trackIdx]
-        var nodes = track.nodes
-        guard let idx = nodes.firstIndex(where: { $0.id == sel.nodeID }) else { return }
-        nodes[idx].x += delta
-        track.nodes = nodes
-        onSave?()
-        needsDisplay = true
-    }
-
-    // MARK: Delete
-
-    /// Удаляет узел и разрывает связь у партнёра (партнёр остаётся, но уже без linkedID)
-    private func deleteNode(trackIdx: Int, nodeID: UUID) {
-        let track = tracks[trackIdx]
-        var nodes = track.nodes
-        guard let idx = nodes.firstIndex(where: { $0.id == nodeID }) else { return }
-
-        // Находим партнёра и снимаем с него ссылку
-        if let lid = nodes[idx].linkedID,
-           let partnerIdx = nodes.firstIndex(where: { $0.id == lid }) {
-            nodes[partnerIdx].linkedID = nil
-        }
-
-        nodes.remove(at: idx)
-        track.nodes = nodes
-
-        if selectedPoint?.nodeID == nodeID { selectedPoint = nil }
-        if hoveredPoint?.nodeID == nodeID { hoveredPoint = nil }
-
-        // Сообщаем SwiftUI, что выбор снят — чтобы сайдбар закрылся до сохранения
-        onSelectNode(nil)
-
-        onSave?()
-        needsDisplay = true
-    }
-
-    // MARK: Intrinsic size
-
-    override var intrinsicContentSize: NSSize {
-        let h = timelineHeaderHeight + max(CGFloat(tracks.count) * timelineTrackHeight, timelineTrackHeight)
-        return NSSize(width: NSView.noIntrinsicMetric, height: h)
-    }
-}
-

@@ -107,6 +107,7 @@ struct CharacterCardView: View {
     @Bindable var character: Character
     var onChapterTap: (Chapter) -> Void = { _ in }
     var onOpenWorld: (WorldPage) -> Void = { _ in }
+    var onOpenEvent: (UUID) -> Void = { _ in }
     /// Вызывается до удаления, чтобы карточка не осталась открытой на удалённом персонаже.
     var onDelete: () -> Void = { }
     @Environment(\.modelContext) private var modelContext
@@ -135,7 +136,7 @@ struct CharacterCardView: View {
             if let world = character.project?.worldBuilding, !(world.structures ?? []).isEmpty {
                 OrganizationLinksSection(world: world, ids: \.characterIDs, id: character.id, onOpen: onOpenWorld)
             }
-            CharacterTimelineSection(character: character)
+            CharacterTimelineSection(character: character, onOpen: onOpenEvent)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -329,6 +330,7 @@ struct CharacterLocationsSection: View {
 
 struct CharacterTimelineSection: View {
     @Bindable var character: Character
+    var onOpen: (UUID) -> Void = { _ in }
     @Environment(\.modelContext) private var modelContext
     @State private var showPicker = false
 
@@ -338,7 +340,7 @@ struct CharacterTimelineSection: View {
     private var availableNodes: [(track: TimelineTrack, node: TimelineNode)] {
         guard let project else { return [] }
         return (project.timelineTracks ?? []).flatMap { track in
-            track.nodes
+            track.eventNodes
                 .filter { !$0.characterIDs.contains(character.id) }
                 .map { (track, $0) }
         }
@@ -350,7 +352,7 @@ struct CharacterTimelineSection: View {
         ProfileLinksSection(title: "События", addHelp: "Добавить событие",
                             canAdd: !availableNodes.isEmpty, isPicking: $showPicker,
                             emptyText: tracks.isEmpty ? "Событий не добавлено" : nil) {
-            LinkedTracksView(tracks: tracks) { track, node in
+            LinkedTracksView(tracks: tracks, onOpen: onOpen) { track, node in
                 unlinkNode(trackID: track.id, nodeID: node.id)
             }
         } picker: {
