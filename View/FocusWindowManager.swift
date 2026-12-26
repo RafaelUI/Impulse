@@ -14,19 +14,15 @@ final class FocusWindowManager {
 
     // Храним открытые окна по ID объекта, чтобы не дублировать
     private var openWindows: [UUID: NSWindow] = [:]
+    private var closeObservers: [UUID: NSObjectProtocol] = [:]
 
     func open(value: FocusEditorValue, modelContainer: ModelContainer) {
         // Если окно для этого объекта уже открыто — просто поднимем его
         if let existing = openWindows[value.id] {
+            if existing.isMiniaturized { existing.deminiaturize(nil) }
             existing.makeKeyAndOrderFront(nil)
             return
         }
-
-        let rootView = FocusEditorDispatchView(value: value)
-            .modelContainer(modelContainer)
-
-        let hosting = NSHostingView(rootView: rootView)
-        hosting.sizingOptions = [.minSize]
 
         let window = FocusNSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
@@ -34,6 +30,10 @@ final class FocusWindowManager {
             backing: .buffered,
             defer: false
         )
+        let rootView = FocusEditorDispatchView(value: value) { [weak window] in window?.close() }
+            .modelContainer(modelContainer)
+        let hosting = NSHostingView(rootView: rootView)
+        hosting.sizingOptions = [.minSize]
         window.contentView = hosting
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -49,12 +49,17 @@ final class FocusWindowManager {
 
         // Отслеживаем закрытие, чтобы освободить ссылку
         let id = value.id
-        NotificationCenter.default.addObserver(
+        closeObservers[id] = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification,
             object: window,
             queue: .main
         ) { [weak self] _ in
-            self?.openWindows.removeValue(forKey: id)
+            MainActor.assumeIsolated {
+                self?.openWindows.removeValue(forKey: id)
+                if let observer = self?.closeObservers.removeValue(forKey: id) {
+                    NotificationCenter.default.removeObserver(observer)
+                }
+            }
         }
 
         openWindows[id] = window

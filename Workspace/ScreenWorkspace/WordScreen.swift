@@ -393,7 +393,8 @@ struct SceneEditorView: View {
                 topPadding: 16,
                 columnWidth: narrowColumn ? RichTextEditor.comfortableWidth(fontSize: fontSize) : nil,
                 title: scene.title.isEmpty ? AppText.string("Без названия", locale) : scene.title,
-                placeholder: AppText.string("Начните писать...", locale)
+                placeholder: AppText.string("Начните писать...", locale),
+                documentID: activeVariationID
             )
             .id(activeVariationID)
             .background(Color("Editor"))

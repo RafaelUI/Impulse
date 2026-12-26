@@ -115,9 +115,8 @@ struct ImpulseApp: App {
             SettingsCommands()
 
             CommandGroup(replacing: .help) {
-                Button("Keyboard Shortcuts") {
-                    NSWorkspace.shared.open(URL(string: "https://impulsewriting.app/shortcuts")!)
-                }
+                Button("Горячие клавиши") { ShortcutsWindow.show() }
+                    .keyboardShortcut("/", modifiers: .command)
             }
 
             CommandMenu("Формат") {

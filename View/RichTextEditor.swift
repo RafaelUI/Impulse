@@ -23,6 +23,9 @@ struct RichTextEditor: NSViewRepresentable {
     var title: String? = nil
     /// Подсказка в пустом редакторе.
     var placeholder: String? = nil
+    /// Чей это текст: глава или вариация сцены. Если тот же текст открыт в двух окнах,
+    /// по нему редакторы узнают о правках друг друга.
+    var documentID: UUID? = nil
     /// Поисковый запрос из тулбара — подсвечивает совпадения в тексте
     var searchQuery: String = ""
     /// Показать это место текста; выполняется один раз, затем вызывается onJumped.
@@ -65,6 +68,7 @@ struct RichTextEditor: NSViewRepresentable {
         loadContent(into: textView)
         (textView as? ImpulseTextView)?.updatePlaceholder()
         context.coordinator.appliedFontSize = fontSize
+        context.coordinator.attach(textView, documentID: documentID)
 
         return scrollView
     }
@@ -256,6 +260,84 @@ struct RichTextEditor: NSViewRepresentable {
             self.parent = parent
         }
 
+        // MARK: Один текст в двух окнах
+        //
+        // Редактор читает текст при создании, а при правке записывает его целиком. Без обмена
+        // второе окно держало бы старый текст и первой же буквой стирало написанное в первом.
+
+        private static let didEdit = Notification.Name("RichTextEditor.didEdit")
+        private weak var textView: NSTextView?
+        private var documentID: UUID?
+        private var isStale = false
+        private var refreshTask: Task<Void, Never>?
+
+        func attach(_ textView: NSTextView, documentID: UUID?) {
+            self.textView = textView
+            self.documentID = documentID
+            let center = NotificationCenter.default
+            for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+                center.addObserver(self, selector: #selector(didUndo), name: name, object: nil)
+            }
+            guard documentID != nil else { return }
+            center.addObserver(self, selector: #selector(otherDidEdit), name: Self.didEdit, object: nil)
+            center.addObserver(self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: nil)
+        }
+
+        /// При ⌘Z и ⇧⌘Z NSTextView меняет текст, но textDidChange не присылает: без этого отмена
+        /// оставалась только на экране, и после перехода в другую главу отменённое возвращалось.
+        @objc private func didUndo(_ note: Notification) {
+            guard let textView, let manager = textView.undoManager, note.object as? UndoManager === manager,
+                  textView.window?.firstResponder === textView else { return }
+            textView.didChangeText()
+        }
+
+        private func announceEdit() {
+            guard let documentID else { return }
+            NotificationCenter.default.post(name: Self.didEdit, object: self, userInfo: ["id": documentID])
+        }
+
+        @objc private func otherDidEdit(_ note: Notification) {
+            guard let sender = note.object as? Coordinator, sender !== self,
+                  note.userInfo?["id"] as? UUID == documentID else { return }
+            isStale = true
+            // Пока там печатают, обновляемся с паузой: длинную главу незачем перестраивать на каждую букву
+            refreshTask?.cancel()
+            refreshTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                self?.refreshIfStale()
+            }
+        }
+
+        /// Перешли в это окно: показываем свежий текст сразу, до первого нажатия клавиши.
+        @objc private func windowBecameKey(_ note: Notification) {
+            if note.object as? NSWindow === textView?.window { refreshIfStale() }
+        }
+
+        private func refreshIfStale() {
+            guard isStale, let textView else { return }
+            isStale = false
+            refreshTask?.cancel()
+            let selection = textView.selectedRange()
+            let scroll = textView.enclosingScrollView?.contentView
+            let origin = scroll?.bounds.origin
+
+            var editor = parent
+            editor.fontSize = appliedFontSize
+            editor.loadContent(into: textView)
+            (textView as? ImpulseTextView)?.updatePlaceholder()
+
+            let length = (textView.string as NSString).length
+            let start = min(selection.location, length)
+            textView.setSelectedRange(NSRange(location: start, length: min(selection.length, length - start)))
+            if let scroll, let origin {
+                scroll.scroll(to: origin)
+                textView.enclosingScrollView?.reflectScrolledClipView(scroll)
+            }
+            // Шаги отмены относились к прежнему тексту
+            textView.undoManager?.removeAllActions()
+        }
+
         func textDidBeginEditing(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView,
                   let storage = textView.textStorage else { return }
@@ -292,6 +374,7 @@ struct RichTextEditor: NSViewRepresentable {
             if let rtf = stripped.rtf(from: range, documentAttributes: [:]) {
                 parent.rtfData = rtf
             }
+            announceEdit()
         }
     }
 }
@@ -328,6 +411,8 @@ extension NSTextView {
             }
         }
 
+        // Без этого вызова оформление не попадает в отмену (⌘Z)
+        guard shouldChangeText(in: range, replacementString: nil) else { return }
         storage.beginEditing()
         storage.enumerateAttribute(.font, in: range) { val, r, _ in
             guard let font = val as? NSFont else { return }
@@ -354,6 +439,7 @@ extension NSTextView {
         }
 
         let newStyle = allUnderlined ? 0 : NSUnderlineStyle.single.rawValue
+        guard shouldChangeText(in: range, replacementString: nil) else { return }
         storage.beginEditing()
         if newStyle == 0 {
             storage.removeAttribute(.underlineStyle, range: range)
@@ -376,6 +462,11 @@ extension NSTextView {
             ? NSFontManager.shared.convert(baseFont, toHaveTrait: .boldFontMask)
             : baseFont
 
+        guard range.length > 0, shouldChangeText(in: range, replacementString: nil) else {
+            // Пустая строка: менять нечего, но печатать дальше нужно этим шрифтом
+            typingAttributes[.font] = font
+            return
+        }
         storage.beginEditing()
         storage.addAttribute(.font, value: font, range: range)
         storage.endEditing()

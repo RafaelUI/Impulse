@@ -605,8 +605,6 @@ struct ChapterEditorView: View {
     @AppStorage("editorPadding")  private var editorPadding: Double = 30
     @AppStorage("editorNarrowColumn") private var narrowColumn = true
     @Environment(\.locale) private var locale
-    /// Время последнего сохранённого снапшота для этой главы
-    @State private var lastSnapshotDate: Date = .distantPast
     /// Дебаунс-задача автосохранения (чтобы не писать в SwiftData/CloudKit на каждый символ)
     @State private var saveTask: Task<Void, Never>? = nil
     @State private var cursor = 0
@@ -642,6 +640,7 @@ struct ChapterEditorView: View {
                     columnWidth: narrowColumn ? RichTextEditor.comfortableWidth(fontSize: fontSize) : nil,
                     title: chapter.title.isEmpty ? AppText.string("Без названия", locale) : chapter.title,
                     placeholder: AppText.string("Начните писать...", locale),
+                    documentID: chapter.id,
                     jump: jump?.chapterID == chapter.id ? jump : nil,
                     onJumped: { jump = nil },
                     onCursorMove: { cursor = $0 }
@@ -688,7 +687,7 @@ struct ChapterEditorView: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
-        .onChange(of: chapter.text) { _, newText in
+        .onChange(of: chapter.text) {
             chapter.updatedAt = Date()
             ActivityLog.record(chapter.project?.id)
             saveTask?.cancel()
@@ -696,52 +695,10 @@ struct ChapterEditorView: View {
                 try? await Task.sleep(for: .milliseconds(700))
                 guard !Task.isCancelled else { return }
                 try? modelContext.save()
-                saveSnapshotIfNeeded(text: newText)
+                ChapterVersions.recordIfNeeded(chapter, in: modelContext)
             }
         }
         .onChange(of: chapter.id) { cursor = 0 }
-        .onAppear {
-            // Загружаем дату последнего снапшота при открытии главы
-            let id = chapter.id
-            var descriptor = FetchDescriptor<ChapterSnapshot>(
-                predicate: #Predicate { $0.chapterID == id },
-                sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
-            )
-            descriptor.fetchLimit = 1   // нужна только дата последнего
-            if let latest = try? modelContext.fetch(descriptor).first {
-                lastSnapshotDate = latest.createdAt
-            }
-        }
-    }
-
-    private func saveSnapshotIfNeeded(text: String) {
-        guard !text.isEmpty else { return }
-        let now = Date()
-        guard now.timeIntervalSince(lastSnapshotDate) >= 30 * 60 else { return }
-        let snapshot = ChapterSnapshot(
-            chapterID: chapter.id,
-            chapterTitle: chapter.title,
-            content: text
-        )
-        snapshot.textData = chapter.textData
-        modelContext.insert(snapshot)
-        try? modelContext.save()
-        lastSnapshotDate = now
-
-        // Оставляем не более 50 снапшотов на главу
-        let id = chapter.id
-        let countDescriptor = FetchDescriptor<ChapterSnapshot>(
-            predicate: #Predicate { $0.chapterID == id }
-        )
-        guard let total = try? modelContext.fetchCount(countDescriptor), total > 50 else { return }
-        let allDescriptor = FetchDescriptor<ChapterSnapshot>(
-            predicate: #Predicate { $0.chapterID == id },
-            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
-        )
-        if let all = try? modelContext.fetch(allDescriptor), all.count > 50 {
-            for old in all.dropFirst(50) { modelContext.delete(old) }
-            try? modelContext.save()
-        }
     }
 }
 

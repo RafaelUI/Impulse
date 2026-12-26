@@ -336,7 +336,7 @@ private struct AboutPopoverView: View {
                     Text("Impulse")
                         .font(.system(.body, design: .serif, weight: .semibold))
                         .foregroundStyle(Color("PrimaryText"))
-                    Text("Version \(appVersion)")
+                    Text("Версия \(appVersion)")
                         .font(.caption)
                         .foregroundStyle(Color("SecondaryText").opacity(0.6))
                 }
@@ -349,42 +349,59 @@ private struct AboutPopoverView: View {
 
             // Ссылки
             VStack(spacing: 0) {
-                AboutLinkRow(icon: "globe", label: "Website", url: "https://impulseleap.com")
+                AboutRow(icon: "keyboard", label: "Горячие клавиши") { ShortcutsWindow.show() }
                 Divider().padding(.leading, 36)
-                AboutLinkRow(icon: "lock.shield", label: "Privacy Policy", url: "https://impulseleap.com/privacy")
+                AboutLinkRow(icon: "globe", label: "Сайт", url: "https://impulseleap.com")
                 Divider().padding(.leading, 36)
-                AboutLinkRow(icon: "envelope", label: "Support", url: "mailto:hello@impulseleap.com")
+                AboutLinkRow(icon: "lock.shield", label: "Политика конфиденциальности", url: "https://impulseleap.com/privacy")
                 Divider().padding(.leading, 36)
-                AboutLinkRow(icon: "book.pages", label: "Help", url: "https://impulseleap.com/impulse")
+                AboutLinkRow(icon: "envelope", label: "Поддержка", url: "mailto:hello@impulseleap.com")
+                Divider().padding(.leading, 36)
+                AboutLinkRow(icon: "book.pages", label: "Справка", url: "https://impulseleap.com/impulse")
             }
             .padding(.vertical, 4)
         }
-        .frame(width: 240)
+        .frame(width: 270)
         .background(Color("PrimaryAccent"))
     }
 }
 
 private struct AboutLinkRow: View {
     let icon: String
-    let label: String
+    let label: LocalizedStringKey
     let url: String
 
     var body: some View {
-        Button {
-            if let u = URL(string: url) { NSWorkspace.shared.open(u) }
-        } label: {
+        AboutRow(icon: icon, label: label, isExternal: true) {
+            if let url = URL(string: url) { NSWorkspace.shared.open(url) }
+        }
+    }
+}
+
+private struct AboutRow: View {
+    let icon: String
+    let label: LocalizedStringKey
+    /// Стрелка справа: откроется браузер или почта.
+    var isExternal = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 13))
-                    .foregroundStyle(Color("AccentColor").opacity(0.8))
+                    .foregroundStyle(Theme.Palette.accent.opacity(0.8))
                     .frame(width: 20)
                 Text(label)
                     .font(.system(size: 13))
-                    .foregroundStyle(Color("PrimaryText"))
-                Spacer()
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color("SecondaryText").opacity(0.4))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if isExternal {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Theme.Palette.textSecondary.opacity(0.6))
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
