@@ -17,7 +17,7 @@ struct ImpulseApp: App {
     }
 
     var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
+        let types: [any PersistentModel.Type] = [
             WritingProject.self,
             Character.self,
             Chapter.self,
@@ -32,7 +32,13 @@ struct ImpulseApp: App {
             ChapterSnapshot.self,
             ScreenScene.self,
             ScreenRole.self,
-        ])
+        ]
+        let cloudContainer = "iCloud.Cloud.Impulse"
+        #if DEBUG
+        CloudKitSchema.runIfRequested(types, container: cloudContainer)
+        #endif
+
+        let schema = Schema(types)
         // Allow forcing a local-only store for diagnostics by setting the
         // environment variable IMPULSE_FORCE_LOCAL_DB=1 (useful when CloudKit
         // is causing corruption or you need to inspect data without syncing).
@@ -41,7 +47,7 @@ struct ImpulseApp: App {
         let cloudConfig = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: false,
-            cloudKitDatabase: .private("iCloud.Cloud.Impulse")
+            cloudKitDatabase: .private(cloudContainer)
         )
 
         let container: ModelContainer
