@@ -46,7 +46,7 @@ private struct ShortcutGroup: Identifiable {
     static let right: [ShortcutGroup] = [
         ShortcutGroup(title: "Сценарий", items: [
             Item("Панель «О сцене»", ["⌘", "I"]),
-            Item("Правки в сравнении", ["⌥", "⌘", "↑"], ["⌥", "⌘", "↓"]),
+            Item("Правки в сравнении", ["⌥", "⌘", "↑"], ["↓"]),
         ]),
         ShortcutGroup(title: "Таймлайн", items: [
             Item("Сдвинуть событие", ["←"], ["→"]),
@@ -143,7 +143,7 @@ enum ShortcutsWindow {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let new = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 660),
+        let new = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 720),
                            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
                            backing: .buffered, defer: false)
         new.title = AppText.string("Горячие клавиши", LanguageManager.shared.currentLocale)

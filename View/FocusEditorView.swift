@@ -14,7 +14,7 @@ struct FocusEditorValue: Codable, Hashable {
 
 struct FocusEditorDispatchView: View {
     let value: FocusEditorValue
-    let close: () -> Void
+    let window: FocusWindowState
 
     @ObservedObject private var languageManager = LanguageManager.shared
     @AppStorage("appColorScheme") private var colorSchemeRaw: String = "system"
@@ -30,8 +30,8 @@ struct FocusEditorDispatchView: View {
     var body: some View {
         Group {
             switch value.kind {
-            case .chapter: FocusChapterEditorView(id: value.id, close: close)
-            case .scene:   FocusSceneEditorView(id: value.id, close: close)
+            case .chapter: FocusChapterEditorView(id: value.id, window: window)
+            case .scene:   FocusSceneEditorView(id: value.id, window: window)
             }
         }
         .frame(minWidth: 600, minHeight: 400)
@@ -44,22 +44,22 @@ struct FocusEditorDispatchView: View {
 // MARK: - Глава
 
 private struct FocusChapterEditorView: View {
-    let close: () -> Void
+    let window: FocusWindowState
 
     @Environment(\.modelContext) private var modelContext
     // Только нужная глава: без условия в память грузились тексты всех книг
     @Query private var found: [Chapter]
     @State private var saveTask: Task<Void, Never>? = nil
 
-    init(id: UUID, close: @escaping () -> Void) {
-        self.close = close
+    init(id: UUID, window: FocusWindowState) {
+        self.window = window
         _found = Query(filter: #Predicate<Chapter> { $0.id == id })
     }
 
     var body: some View {
         if let chapter = found.first {
             FocusEditor(title: chapter.title, text: Bindable(chapter).text, rtf: Bindable(chapter).textData,
-                        documentID: chapter.id, close: close) { EmptyView() }
+                        documentID: chapter.id, window: window) { EmptyView() }
                 .id(EditorReloads.shared.key(chapter.id))
                 .onChange(of: chapter.text) {
                     chapter.updatedAt = Date()
@@ -81,14 +81,14 @@ private struct FocusChapterEditorView: View {
 // MARK: - Сцена
 
 private struct FocusSceneEditorView: View {
-    let close: () -> Void
+    let window: FocusWindowState
 
     @Environment(\.modelContext) private var modelContext
     @Query private var found: [ScreenScene]
     @State private var activeIndex = 0
 
-    init(id: UUID, close: @escaping () -> Void) {
-        self.close = close
+    init(id: UUID, window: FocusWindowState) {
+        self.window = window
         _found = Query(filter: #Predicate<ScreenScene> { $0.id == id })
     }
 
@@ -114,7 +114,7 @@ private struct FocusSceneEditorView: View {
         if let id = scene.variationID(at: activeIndex) {
             let text = scene.textBinding(forVariation: id)
             FocusEditor(title: scene.title, text: text, rtf: scene.rtfBinding(forVariation: id),
-                        documentID: id, close: close) {
+                        documentID: id, window: window) {
                 SceneVariationTabBar(
                     variations: scene.variations,
                     activeIndex: $activeIndex,
@@ -150,7 +150,7 @@ private struct FocusEditor<Extra: View>: View {
     @Binding var text: String
     @Binding var rtf: Data
     let documentID: UUID
-    let close: () -> Void
+    let window: FocusWindowState
     /// Вторая строка полосы: вкладки вариаций у сцены.
     @ViewBuilder let extra: Extra
 
@@ -185,15 +185,21 @@ private struct FocusEditor<Extra: View>: View {
                 bar.transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .onContinuousHover { phase in
-            var shows = false
-            if case .active(let point) = phase {
-                // Показанная полоса держится, пока мышь над ней: у сцены она выше верхней зоны
-                shows = point.y < (isBarShown ? max(barHeight, Self.hotZone) : Self.hotZone)
+        .onContinuousHover { _ in updateBar() }
+        // Когда мышь на системной полосе заголовка, событий не приходит — проверяем сами
+        .task(id: isBarShown) {
+            while isBarShown, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(150))
+                updateBar()
             }
-            guard shows != isBarShown else { return }
-            withAnimation(.easeOut(duration: 0.18)) { isBarShown = shows }
         }
+    }
+
+    private func updateBar() {
+        // Показанная полоса держится, пока мышь над ней: у сцены она выше верхней зоны
+        let shows = window.isMouseAtTop(isBarShown ? max(barHeight, Self.hotZone) : Self.hotZone)
+        guard shows != isBarShown else { return }
+        withAnimation(.easeOut(duration: 0.18)) { isBarShown = shows }
     }
 
     private var bar: some View {
@@ -205,7 +211,7 @@ private struct FocusEditor<Extra: View>: View {
                 Spacer(minLength: 0)
                 Text("\(text.split(whereSeparator: \.isWhitespace).count) сл.")
                     .font(.callout.monospacedDigit())
-                Button(action: close) {
+                Button(action: window.close) {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .semibold))
                         .frame(width: 26, height: 26)
@@ -221,8 +227,10 @@ private struct FocusEditor<Extra: View>: View {
             .frame(height: 40)
             extra
         }
+        // На весь экран сверху выезжает системная полоса: название остаётся под ней
+        .padding(.top, window.systemInset)
         .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
+        .background(Theme.Palette.editor)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.Palette.border).frame(height: 1) }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
     }

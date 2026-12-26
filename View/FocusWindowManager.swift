@@ -2,6 +2,36 @@ import SwiftUI
 import AppKit
 import SwiftData
 
+// MARK: - Окно для SwiftUI-содержимого
+
+/// То, что содержимому нужно знать об окне: где мышь и развёрнуто ли оно на весь экран.
+@Observable
+final class FocusWindowState {
+    @ObservationIgnored fileprivate(set) weak var window: NSWindow?
+    fileprivate(set) var isFullScreen = false
+
+    func close() { window?.close() }
+
+    /// Сколько места сверху закрывает система, когда мышь у края экрана: полоса заголовка,
+    /// а на экранах без выреза ещё и строка меню.
+    var systemInset: CGFloat {
+        guard isFullScreen else { return 0 }
+        let hasNotch = (window?.screen?.safeAreaInsets.top ?? 0) > 0
+        return hasNotch ? 28 : 28 + NSStatusBar.system.thickness
+    }
+
+    /// Мышь в верхних `height` точках окна. Полоса заголовка тоже считается: над ней SwiftUI
+    /// мышь уже не видит.
+    func isMouseAtTop(_ height: CGFloat) -> Bool {
+        guard let window, window.isVisible else { return false }
+        let mouse = NSEvent.mouseLocation, frame = window.frame
+        let titlebar = isFullScreen ? 0 : frame.height - window.contentLayoutRect.height
+        let top = isFullScreen ? window.screen?.frame.maxY ?? frame.maxY : frame.maxY
+        return (frame.minX ... frame.maxX).contains(mouse.x)
+            && mouse.y <= top && mouse.y > frame.maxY - titlebar - height
+    }
+}
+
 // MARK: - Focus Window Manager
 // Открывает окно фокусного редактора через AppKit напрямую,
 // минуя SwiftUI WindowGroup (чтобы избежать краша NSMenu при переключении окон)
@@ -14,7 +44,8 @@ final class FocusWindowManager {
 
     // Храним открытые окна по ID объекта, чтобы не дублировать
     private var openWindows: [UUID: NSWindow] = [:]
-    private var closeObservers: [UUID: NSObjectProtocol] = [:]
+    private var observers: [UUID: [NSObjectProtocol]] = [:]
+    private var appearances: [UUID: NSKeyValueObservation] = [:]
 
     func open(value: FocusEditorValue, modelContainer: ModelContainer) {
         // Если окно для этого объекта уже открыто — просто поднимем его
@@ -30,7 +61,9 @@ final class FocusWindowManager {
             backing: .buffered,
             defer: false
         )
-        let rootView = FocusEditorDispatchView(value: value) { [weak window] in window?.close() }
+        let state = FocusWindowState()
+        state.window = window
+        let rootView = FocusEditorDispatchView(value: value, window: state)
             .modelContainer(modelContainer)
         let hosting = NSHostingView(rootView: rootView)
         hosting.sizingOptions = [.minSize]
@@ -49,21 +82,41 @@ final class FocusWindowManager {
 
         // Отслеживаем закрытие, чтобы освободить ссылку
         let id = value.id
-        closeObservers[id] = NotificationCenter.default.addObserver(
-            forName: NSWindow.willCloseNotification,
-            object: window,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.openWindows.removeValue(forKey: id)
-                if let observer = self?.closeObservers.removeValue(forKey: id) {
-                    NotificationCenter.default.removeObserver(observer)
-                }
+        func observe(_ name: Notification.Name, _ action: @escaping @MainActor () -> Void) -> NSObjectProtocol {
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { _ in
+                MainActor.assumeIsolated(action)
             }
+        }
+        observers[id] = [
+            observe(NSWindow.willCloseNotification) { [weak self] in
+                self?.openWindows.removeValue(forKey: id)
+                self?.appearances.removeValue(forKey: id)
+                self?.observers.removeValue(forKey: id)?.forEach(NotificationCenter.default.removeObserver)
+            },
+            observe(NSWindow.willEnterFullScreenNotification) { state.isFullScreen = true },
+            observe(NSWindow.didEnterFullScreenNotification) { [weak window] in Self.paintTitlebar(of: window) },
+            observe(NSWindow.willExitFullScreenNotification) { state.isFullScreen = false },
+            observe(NSWindow.didExitFullScreenNotification) { [weak window] in Self.paintTitlebar(of: window) },
+        ]
+        // Сменили тему — цвет слоя сам не пересчитается
+        appearances[id] = window.observe(\.effectiveAppearance) { window, _ in
+            DispatchQueue.main.async { [weak window] in Self.paintTitlebar(of: window) }
         }
 
         openWindows[id] = window
         window.makeKeyAndOrderFront(nil)
+        Self.paintTitlebar(of: window)
+    }
+
+    /// В полноэкранном режиме система рисует полосу заголовка серой. Красим её в цвет редактора,
+    /// как в главном окне (WindowStyler).
+    private static func paintTitlebar(of window: NSWindow?) {
+        guard let window, let color = NSColor(named: "Editor"),
+              let titlebar = window.standardWindowButton(.closeButton)?.superview?.superview else { return }
+        titlebar.wantsLayer = true
+        window.effectiveAppearance.performAsCurrentDrawingAppearance {
+            titlebar.layer?.backgroundColor = color.cgColor
+        }
     }
 }
 
