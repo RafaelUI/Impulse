@@ -466,11 +466,11 @@ struct SceneVariationTabBar: View {
             return
         }
         let alert = NSAlert()
-        alert.messageText = "Удалить вариацию?"
-        alert.informativeText = "Текст этой вариации будет удалён без возможности восстановления."
+        alert.messageText = String(localized: "Удалить вариацию?")
+        alert.informativeText = String(localized: "Текст этой вариации будет удалён без возможности восстановления.")
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Удалить").hasDestructiveAction = true
-        alert.addButton(withTitle: "Отмена")
+        alert.addButton(withTitle: String(localized: "Удалить")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Отмена"))
         if let window = NSApp.keyWindow {
             alert.beginSheetModal(for: window) { response in
                 if response == .alertFirstButtonReturn { onDelete(index) }

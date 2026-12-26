@@ -88,7 +88,7 @@ nonisolated struct ModelCalibration: Decodable, Sendable {
     static func load(from model: URL) -> ModelCalibration {
         guard let data = try? Data(contentsOf: model.appendingPathComponent("calibration.json")),
               let value = try? JSONDecoder().decode(ModelCalibration.self, from: data) else {
-            print("🔎HARRIER calibration.json не найден или повреждён — проценты скрыты")
+            // calibration.json не найден или повреждён: проценты скрываем
             return .fallback
         }
         return value

@@ -121,7 +121,7 @@ final class EmbeddingService: ObservableObject {
 
     private func load() async {
         guard let url = Bundle.main.url(forResource: HarrierEmbedder.folderName, withExtension: nil) else {
-            print("🔎HARRIER load: папка \(HarrierEmbedder.folderName) NOT FOUND in bundle")
+            // Папка модели не вложена в приложение: эмбеддинги недоступны
             return
         }
         do {
@@ -129,9 +129,8 @@ final class EmbeddingService: ObservableObject {
             calibration = ModelCalibration.load(from: url)
             isReady = true
             if let existingProjects { await embedder?.keepOnly(existingProjects) }
-            print("🔎HARRIER load done")
         } catch {
-            print("🔎HARRIER load error = \(error)")
+            // Модель не загрузилась: isReady остаётся false
         }
     }
 

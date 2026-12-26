@@ -286,7 +286,7 @@ struct ScenePickerPopover: View {
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(scene.title.isEmpty ? "Без названия" : scene.title)
+                                        Text(scene.title.isEmpty ? String(localized: "Без названия") : scene.title)
                                             .font(.body)
                                             .foregroundStyle(Color("PrimaryText"))
                                         Text(LocalizedStringKey(scene.status.rawValue))
@@ -407,10 +407,10 @@ private struct TimelineEventPickerPopover: View {
                                         .foregroundStyle(Color("AccentColor").opacity(0.7))
                                         .frame(width: 16)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.node.title.isEmpty ? "Без названия" : item.node.title)
+                                        Text(item.node.title.isEmpty ? String(localized: "Без названия") : item.node.title)
                                             .font(.body)
                                             .foregroundStyle(Color("PrimaryText"))
-                                        Text(item.track.title.isEmpty ? "Без трека" : item.track.title)
+                                        Text(item.track.title.isEmpty ? String(localized: "Без трека") : item.track.title)
                                             .font(.caption)
                                             .foregroundStyle(Color("SecondaryText"))
                                     }

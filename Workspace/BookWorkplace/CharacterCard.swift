@@ -405,10 +405,10 @@ private struct CharacterTimelineNodePickerPopover: View {
                                     .foregroundStyle(Color("AccentColor"))
                                     .frame(width: 16)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.node.title.isEmpty ? "Без названия" : item.node.title)
+                                    Text(item.node.title.isEmpty ? String(localized: "Без названия") : item.node.title)
                                         .font(.body)
                                         .foregroundStyle(Color("PrimaryText"))
-                                    Text(item.track.title.isEmpty ? "Без названия" : item.track.title)
+                                    Text(item.track.title.isEmpty ? String(localized: "Без названия") : item.track.title)
                                         .font(.caption)
                                         .foregroundStyle(Color("SecondaryText"))
                                 }

@@ -71,7 +71,7 @@ struct ChapterPickerPopover: View {
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(chapter.title.isEmpty ? "Без названия" : chapter.title)
+                                        Text(chapter.title.isEmpty ? String(localized: "Без названия") : chapter.title)
                                             .font(.body)
                                             .foregroundStyle(Color("PrimaryText"))
                                         Text(LocalizedStringKey(chapter.status.rawValue))
@@ -705,7 +705,7 @@ struct LocationPickerPopover: View {
                         Button { onSelect(location) } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(location.name.isEmpty ? "Без названия" : location.name)
+                                    Text(location.name.isEmpty ? String(localized: "Без названия") : location.name)
                                         .font(.body)
                                         .foregroundStyle(Color("PrimaryText"))
                                     if !location.type.isEmpty {
