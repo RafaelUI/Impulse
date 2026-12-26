@@ -4,8 +4,9 @@ import AppKit
 
 // MARK: - Импорт книги
 //
-// Шаг 1 — откуда взять книгу (файлы, буфер обмена) или задание для нейросети.
-// Шаг 2 — что нашлось, название и кнопка «Импортировать».
+// Шаг 1 — рукопись: файл или текст, скопированный из другого редактора, и правила деления
+// на главы. Книга от нейросети — на отдельной странице, она нужна немногим.
+// Шаг 2 — что получится: название и список глав. До кнопки «Импортировать» в базу ничего не пишется.
 // Шаг 3 (только если часть связей не нашлась) — что пропущено.
 
 struct ImportSheet: View {
@@ -16,100 +17,215 @@ struct ImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var languageManager: LanguageManager
 
+    @State private var isAIPage = false
     @State private var book: ImportedBook? = nil
+    @State private var chapters: [ChapterPreview] = []
     @State private var title = ""
     @State private var error: LocalizedStringKey? = nil
     @State private var isPromptCopied = false
+    @State private var isDropTarget = false
     @State private var imported: WritingProject? = nil
     @State private var missing: [String] = []
+    @FocusState private var isTitleFocused: Bool
+
+    private struct ChapterPreview: Identifiable {
+        let id: Int
+        let title: String
+        let words: Int
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-            Divider().background(Theme.Palette.border)
+            SheetHeader(title: isAIPage && book == nil ? "Книга от нейросети" : "Импорт книги",
+                        back: backAction, close: close)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    if let error { errorBox(error) }
                     if imported != nil {
                         missingLinks
                     } else if let book {
                         summary(book)
+                    } else if isAIPage {
+                        aiSteps
                     } else {
                         sources
                     }
-                    if let error {
-                        Label { Text(error) } icon: { Image(systemName: "exclamationmark.triangle") }
-                            .font(.callout)
-                            .foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
-                .padding(Theme.Spacing.l)
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.top, Theme.Spacing.xs)
+                .padding(.bottom, Theme.Spacing.l)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollBounceBehavior(.basedOnSize)
 
             if let imported {
-                Divider().background(Theme.Palette.border)
-                mainButton("Открыть") { finish(imported) }
+                footer { SheetMainButton(title: "Открыть") { finish(imported) } }
             } else if book != nil {
-                Divider().background(Theme.Palette.border)
-                mainButton("Импортировать", action: runImport)
-                    .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .frame(width: 440, height: 480)
-        .background(Theme.Palette.background.ignoresSafeArea())
-    }
-
-    // MARK: Шапка
-
-    private var header: some View {
-        HStack {
-            Text("Импорт книги")
-                .font(.system(.title3, design: .serif, weight: .semibold))
-                .foregroundStyle(Theme.Palette.textPrimary)
-            Spacer()
-            if imported == nil {
-                if book != nil {
-                    Button("Назад") { book = nil; error = nil }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                        .padding(.trailing, Theme.Spacing.s)
+                footer {
+                    SheetMainButton(title: "Импортировать", action: runImport)
+                        .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                Button("Отмена") { dismiss() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                    .keyboardShortcut(.cancelAction)
+            } else if !isAIPage {
+                footer { aiLink }
             }
         }
-        .padding(.horizontal, Theme.Spacing.l)
-        .padding(.top, Theme.Spacing.l)
-        .padding(.bottom, Theme.Spacing.m + Theme.Spacing.xxs)
+        .frame(width: 560, height: 640)
+        .background(Theme.Palette.background.ignoresSafeArea())
+        // Файл можно бросить в любое место окна
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter(\.isFileURL)
+            guard book == nil, !files.isEmpty else { return false }
+            load { try ImportService.read(files: files) }
+            return true
+        } isTargeted: { isDropTarget = $0 }
     }
 
-    // MARK: Шаг 1
+    private var backAction: (() -> Void)? {
+        guard imported == nil else { return nil }
+        if book != nil { return { book = nil; error = nil } }
+        if isAIPage { return { isAIPage = false; error = nil } }
+        return nil
+    }
+
+    /// Книга уже в базе — крестик просто открывает её, а не бросает на полпути.
+    private func close() {
+        if let imported { finish(imported) } else { dismiss() }
+    }
+
+    private func footer(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Theme.Palette.border).frame(height: 1)
+            content()
+                .padding(.horizontal, Theme.Spacing.l)
+                .padding(.vertical, Theme.Spacing.m)
+        }
+    }
+
+    private func caption(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .textCase(.uppercase)
+            .font(.caption.weight(.semibold))
+            .tracking(0.8)
+            .foregroundStyle(Theme.Palette.textSecondary)
+    }
+
+    private func errorBox(_ text: LocalizedStringKey) -> some View {
+        Label { Text(text) } icon: { Image(systemName: "exclamationmark.triangle") }
+            .font(.callout)
+            .foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(Theme.Spacing.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.red.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous))
+    }
+
+    // MARK: Шаг 1 — рукопись
 
     private var sources: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            ImportSourceRow(icon: "folder", title: "Выбрать файлы",
-                            hint: "Книга от нейросети (JSON) или рукопись: DOCX, RTF, TXT, Markdown",
-                            action: chooseFiles)
-            ImportSourceRow(icon: "doc.on.clipboard", title: "Вставить из буфера обмена",
-                            hint: "Скопируйте ответ нейросети целиком",
-                            action: pasteText)
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            VStack(spacing: Theme.Spacing.s) {
+                dropZone
+                ImportSourceRow(icon: "doc.on.clipboard", title: "Вставить скопированный текст",
+                                hint: "Скопируйте рукопись в Word, Pages, Google Docs или другом редакторе и нажмите сюда",
+                                action: pasteText)
+            }
 
-            Text("НЕТ ГОТОВОЙ КНИГИ?")
-                .font(.caption.weight(.semibold))
-                .tracking(0.8)
-                .foregroundStyle(Theme.Palette.textSecondary)
-                .padding(.top, Theme.Spacing.s)
-
-            ImportSourceRow(icon: isPromptCopied ? "checkmark" : "sparkles",
-                            title: isPromptCopied ? "Задание скопировано" : "Скопировать задание для нейросети",
-                            hint: "Впишите в него идею: нейросеть создаст главы, персонажей, мир и таймлайны",
-                            action: copyPrompt)
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                caption("Как рукопись делится на главы")
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    rule("1.circle", "По строкам «Глава 1», «Глава 2. Маяк», «Пролог», «Эпилог».")
+                    rule("2.circle", "Если таких строк нет — по заголовкам: строкам крупнее основного текста или с # в Markdown.")
+                    rule("3.circle", "Если нет и заголовков, весь текст станет одной главой.")
+                    Rectangle().fill(Theme.Palette.border).frame(height: 1)
+                    rule("textformat", "Сохранятся жирный, курсив и подчёркивание, но не картинки и цвет.")
+                    rule("eye", "Перед импортом вы увидите список глав. Исходный файл не изменится.")
+                }
+                .padding(Theme.Spacing.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .settingsBox()
+            }
         }
     }
+
+    private var dropZone: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
+        return Button(action: chooseFiles) {
+            VStack(spacing: Theme.Spacing.xs) {
+                Image(systemName: "arrow.down.doc")
+                    .font(.system(size: 26, weight: .regular))
+                    .foregroundStyle(Theme.Palette.accent)
+                    .padding(.bottom, Theme.Spacing.xxs)
+                Text("Перетащите рукопись сюда или нажмите, чтобы выбрать")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                    .multilineTextAlignment(.center)
+                Text("Word (DOCX, DOC), ODT, RTF, TXT, Markdown. Можно несколько файлов")
+                    .font(.callout)
+                    .foregroundStyle(Theme.Palette.textSecondary)
+            }
+            .padding(Theme.Spacing.m)
+            .frame(maxWidth: .infinity, minHeight: 136)
+            .background(shape.fill(isDropTarget ? Theme.Palette.accent.opacity(0.10) : Theme.Palette.surface))
+            .overlay(shape.strokeBorder(isDropTarget ? Theme.Palette.accent : Theme.Palette.accent.opacity(0.35),
+                                        style: StrokeStyle(lineWidth: 1, dash: [6, 4])))
+            .contentShape(shape)
+        }
+        .buttonStyle(PressButtonStyle(scale: 0.99))
+        .animation(.easeOut(duration: 0.15), value: isDropTarget)
+    }
+
+    private func rule(_ icon: String, _ text: LocalizedStringKey) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+            Image(systemName: icon)
+                .foregroundStyle(Theme.Palette.accent)
+                .frame(width: 18)
+            Text(text)
+                .foregroundStyle(Theme.Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.callout)
+    }
+
+    // MARK: Шаг 1 — книга от нейросети
+
+    private var aiLink: some View {
+        Button { isAIPage = true; error = nil } label: {
+            HStack(spacing: Theme.Spacing.xs) {
+                Image(systemName: "sparkles")
+                Text("Книга от нейросети: главы, персонажи, мир и таймлайны")
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+            }
+            .font(.callout)
+            .foregroundStyle(Theme.Palette.textSecondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var aiSteps: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("Нейросеть может написать книгу целиком, вместе с персонажами, миром и таймлайнами. Impulse только переносит готовый ответ: сам он ничего ей не отправляет.")
+                .font(.callout)
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, Theme.Spacing.xs)
+            ImportSourceRow(icon: isPromptCopied ? "checkmark" : "1.circle",
+                            title: isPromptCopied ? "Задание скопировано" : "Скопировать задание для нейросети",
+                            hint: "Вставьте его в чат с любой нейросетью и впишите свою идею",
+                            action: copyPrompt)
+            ImportSourceRow(icon: "2.circle", title: "Вставить ответ",
+                            hint: "Скопируйте ответ нейросети целиком",
+                            action: pasteText)
+            ImportSourceRow(icon: "folder", title: "Выбрать файл с ответом",
+                            hint: "Если нейросеть прислала книгу файлом JSON или несколькими частями",
+                            action: chooseFiles)
+        }
+    }
+
+    // MARK: Чтение
 
     private func chooseFiles() {
         let panel = NSOpenPanel()
@@ -121,7 +237,7 @@ struct ImportSheet: View {
     }
 
     private func pasteText() {
-        load { try ImportService.read(text: NSPasteboard.general.string(forType: .string) ?? "") }
+        load { try ImportService.read(pasteboard: .general) }
     }
 
     private func copyPrompt() {
@@ -137,7 +253,12 @@ struct ImportSheet: View {
         do {
             let result = try read()
             title = result.title
+            chapters = result.chapters.enumerated().map { i, chapter in
+                ChapterPreview(id: i, title: chapter.title,
+                               words: chapter.text.string.split(whereSeparator: \.isWhitespace).count)
+            }
             book = result
+            isTitleFocused = title.isEmpty
         } catch let e as ImportError {
             error = message(for: e)
         } catch {
@@ -148,6 +269,8 @@ struct ImportSheet: View {
     private func message(for error: ImportError) -> LocalizedStringKey {
         switch error {
         case .unreadable(let name): return "Не удалось прочитать файл «\(name)»."
+        case .unsupported(let name):
+            return "Файл «\(name)» не подходит. Сохраните рукопись в DOCX, RTF или TXT: в Pages это «Файл → Экспортировать в»."
         case .truncatedJSON: return "Ответ нейросети обрывается на полуслове. Попросите её продолжить или прислать книгу по частям."
         case .invalidJSON:   return "В тексте есть ошибка формата. Попросите нейросеть прислать исправленный JSON целиком."
         case .empty:         return "Здесь нет текста книги."
@@ -158,43 +281,86 @@ struct ImportSheet: View {
 
     private func summary(_ book: ImportedBook) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                Text("НАЗВАНИЕ")
-                    .font(.caption.weight(.semibold))
-                    .tracking(0.8)
-                    .foregroundStyle(Theme.Palette.textSecondary)
-                TextField("Название проекта", text: $title)
-                    .textFieldStyle(.plain)
-                    .font(.body)
-                    .foregroundStyle(Theme.Palette.textPrimary)
-                    .padding(Theme.Radius.medium)
-                    .background(Theme.Palette.accent.opacity(0.07),
-                                in: RoundedRectangle(cornerRadius: Theme.Spacing.xs))
+            ProjectTitleField(title: $title, focus: $isTitleFocused)
+
+            let extras = extraCounts(book)
+            if !extras.isEmpty {
+                FlowLayout(spacing: Theme.Spacing.xs) {
+                    ForEach(extras, id: \.icon) { item in
+                        HStack(spacing: Theme.Spacing.xs - 2) {
+                            Image(systemName: item.icon).foregroundStyle(Theme.Palette.accent)
+                            Text(item.name).foregroundStyle(Theme.Palette.textPrimary)
+                            Text(item.count, format: .number).foregroundStyle(Theme.Palette.textSecondary)
+                        }
+                        .font(.callout)
+                        .padding(.horizontal, Theme.Spacing.s)
+                        .frame(height: 30)
+                        .background(Capsule().fill(Theme.Palette.accent.opacity(0.10)))
+                    }
+                }
             }
 
-            VStack(spacing: Theme.Spacing.s) {
-                countRow("doc.text", "Главы", book.chapters.count)
-                countRow("person.2", "Персонажи", book.characters.count)
-                countRow("mappin.and.ellipse", "Локации", book.locations.count)
-                countRow("calendar.day.timeline.left", "Треки", book.timelines.count)
-                countRow("smallcircle.filled.circle", "События", book.eventCount)
+            if !chapters.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    HStack {
+                        caption("Главы")
+                        Spacer()
+                        HStack(spacing: Theme.Spacing.xs - 2) {
+                            Text("\(chapters.count) глав")
+                            Text(verbatim: "·")
+                            Text("\(chapters.reduce(0) { $0 + $1.words }) слов")
+                        }
+                        .font(.callout)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                    }
+                    if book.isUndivided, chapters.count == 1 {
+                        Text("Заголовков не нашлось, поэтому вся рукопись станет одной главой. Чтобы разделить её, добавьте в текст строки «Глава 1», «Глава 2» и импортируйте ещё раз.")
+                            .font(.callout)
+                            .foregroundStyle(Theme.Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    chapterList
+                }
             }
         }
     }
 
-    private func countRow(_ icon: String, _ name: LocalizedStringKey, _ count: Int) -> some View {
-        HStack(spacing: Theme.Spacing.s) {
-            Image(systemName: icon)
-                .foregroundStyle(Theme.Palette.accent)
-                .frame(width: 20)
-            Text(name)
-                .foregroundStyle(Theme.Palette.textPrimary)
-            Spacer()
-            Text(count, format: .number)
-                .monospacedDigit()
-                .foregroundStyle(Theme.Palette.textSecondary)
+    private var chapterList: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(chapters) { chapter in
+                if chapter.id > 0 {
+                    Rectangle().fill(Theme.Palette.border).frame(height: 1).padding(.leading, Theme.Spacing.xxl)
+                }
+                HStack(spacing: Theme.Spacing.s) {
+                    Text(chapter.id + 1, format: .number)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.Palette.accent)
+                        .frame(width: 28, alignment: .trailing)
+                    Text(verbatim: chapter.title)
+                        .foregroundStyle(Theme.Palette.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: Theme.Spacing.s)
+                    Text("\(chapter.words) слов")
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                }
+                .font(.callout)
+                .padding(.trailing, Theme.Spacing.m)
+                .padding(.leading, Theme.Spacing.xs)
+                .frame(height: 36)
+            }
         }
-        .opacity(count == 0 ? 0.45 : 1)
+        .settingsBox()
+    }
+
+    private func extraCounts(_ book: ImportedBook) -> [(icon: String, name: LocalizedStringKey, count: Int)] {
+        let all: [(icon: String, name: LocalizedStringKey, count: Int)] = [
+            ("person.2", "Персонажи", book.characters.count),
+            ("mappin.and.ellipse", "Локации", book.locations.count),
+            ("calendar.day.timeline.left", "Треки", book.timelines.count),
+            ("smallcircle.filled.circle", "События", book.eventCount),
+        ]
+        return all.filter { $0.count > 0 }
     }
 
     private func runImport() {
@@ -233,22 +399,6 @@ struct ImportSheet: View {
                 .foregroundStyle(Theme.Palette.textPrimary)
                 .textSelection(.enabled)
         }
-    }
-
-    // MARK: Общее
-
-    private func mainButton(_ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(.body.weight(.medium))
-                .foregroundStyle(Theme.Palette.accent)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(GlassCapsuleButtonStyle(glass: .impulseBackground))
-        .keyboardShortcut(.defaultAction)
-        .padding(Theme.Spacing.l)
     }
 }
 

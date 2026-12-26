@@ -6,10 +6,11 @@ import UniformTypeIdentifiers
 // MARK: - Импорт книги
 //
 // Два вида источников:
-//  1. JSON со всей книгой (главы, персонажи, мир, таймлайны) — формат описан в ImportPrompt,
+//  1. Рукопись (DOCX, DOC, ODT, RTF, TXT, Markdown или текст, скопированный из другого
+//     редактора) — делится на главы по заголовкам.
+//  2. JSON со всей книгой (главы, персонажи, мир, таймлайны) — формат описан в ImportPrompt,
 //     рассчитан на то, что файл пишет нейросеть. Поэтому разбор терпимый: лишний текст вокруг
 //     JSON, ```-блоки, несколько частей подряд, переносы строк внутри строк, числа строками.
-//  2. Обычная рукопись (DOCX, RTF, TXT, Markdown) — делится на главы по заголовкам.
 //
 // Объекты в JSON ссылаются друг на друга по именам, а не по id.
 
@@ -62,6 +63,8 @@ struct ImportedBook {
     var concepts: [WorldEntry] = []
     var structures: [WorldEntry] = []
     var timelines: [Track] = []
+    /// Рукопись без единого заголовка: вся она стала одной главой.
+    var isUndivided = false
 
     var eventCount: Int { timelines.reduce(0) { $0 + $1.events.count } }
 
@@ -72,6 +75,7 @@ struct ImportedBook {
 
     /// Нейросеть часто отдаёт длинную книгу частями — складываем их по порядку.
     mutating func append(_ other: ImportedBook) {
+        isUndivided = chapters.isEmpty && other.isUndivided
         if title.isEmpty { title = other.title }
         if genres.isEmpty { genres = other.genres }
         chapters    += other.chapters
@@ -93,6 +97,7 @@ struct ImportedBook {
 
 enum ImportError: Error, Equatable {
     case unreadable(String)
+    case unsupported(String)
     case truncatedJSON
     case invalidJSON
     case empty
@@ -106,8 +111,15 @@ enum ImportService {
     static let fileTypes: [UTType] = [
         .json, .plainText, .rtf,
         UTType(filenameExtension: "docx"),
+        UTType(filenameExtension: "doc"),
+        UTType(filenameExtension: "odt"),
         UTType(filenameExtension: "md"),
     ].compactMap { $0 }
+
+    private static let documentTypes: [String: NSAttributedString.DocumentType] = [
+        "docx": .officeOpenXML, "doc": .docFormat, "odt": .openDocument, "rtf": .rtf,
+    ]
+    private static let textExtensions: Set<String> = ["txt", "text", "md", "markdown", "json", ""]
 
     // MARK: Чтение
 
@@ -117,12 +129,49 @@ enum ImportService {
         let sorted = urls.sorted {
             $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
         }
-        for url in sorted { book.append(try read(file: url)) }
+        for url in sorted {
+            var part = try read(file: url)
+            // Каждая глава в своём файле: имя файла — это название главы
+            if sorted.count > 1, part.isUndivided, part.chapters.count == 1 {
+                part.chapters[0].title = url.deletingPathExtension().lastPathComponent
+            }
+            book.append(part)
+        }
         guard !book.isEmpty else { throw ImportError.empty }
-        if book.title.isEmpty {
-            book.title = sorted.first?.deletingPathExtension().lastPathComponent ?? ""
+        if book.title.isEmpty, let first = sorted.first {
+            // Несколько файлов — скорее всего, папка с книгой
+            book.title = sorted.count > 1 ? first.deletingLastPathComponent().lastPathComponent
+                                          : first.deletingPathExtension().lastPathComponent
         }
         return book
+    }
+
+    /// Текст, скопированный из другого редактора. Берём его с оформлением, если оно есть.
+    static func read(pasteboard: NSPasteboard) throws -> ImportedBook {
+        let plain = pasteboard.string(forType: .string) ?? ""
+        let isMarkdown = plain.range(of: #"(?m)^#{1,6}\s+\S"#, options: .regularExpression) != nil
+        if !looksLikeJSON(plain), !isMarkdown, let rich = richText(from: pasteboard) {
+            let book = manuscript(normalized(rich), isFormatted: true)
+            if !book.isEmpty { return book }
+        }
+        return try read(text: plain)
+    }
+
+    private static func richText(from pasteboard: NSPasteboard) -> NSAttributedString? {
+        if let data = pasteboard.data(forType: .rtf),
+           let text = NSAttributedString(rtf: data, documentAttributes: nil), text.length > 0 { return text }
+        if let data = pasteboard.data(forType: .rtfd),
+           let text = NSAttributedString(rtfd: data, documentAttributes: nil), text.length > 0 { return text }
+        // Google Docs и браузеры отдают HTML. Картинки убираем: иначе система пойдёт за ними в сеть
+        guard let html = pasteboard.string(forType: .html) else { return nil }
+        let clean = html.replacingOccurrences(of: #"(?is)<(img|link|script|iframe)\b[^>]*>"#, with: "",
+                                              options: .regularExpression)
+        let text = try? NSAttributedString(
+            data: Data(clean.utf8),
+            options: [.documentType: NSAttributedString.DocumentType.html,
+                      .characterEncoding: String.Encoding.utf8.rawValue],
+            documentAttributes: nil)
+        return (text?.length ?? 0) > 0 ? text : nil
     }
 
     static func read(text: String) throws -> ImportedBook {
@@ -133,11 +182,14 @@ enum ImportService {
 
     private static func read(file url: URL) throws -> ImportedBook {
         let ext = url.pathExtension.lowercased()
+        // В окно можно перетащить что угодно, а не только то, что разрешает выбор файлов
+        guard documentTypes[ext] != nil || textExtensions.contains(ext) else {
+            throw ImportError.unsupported(url.lastPathComponent)
+        }
         guard let data = try? Data(contentsOf: url) else {
             throw ImportError.unreadable(url.lastPathComponent)
         }
-        if ext == "docx" || ext == "rtf" {
-            let type: NSAttributedString.DocumentType = ext == "docx" ? .officeOpenXML : .rtf
+        if let type = documentTypes[ext] {
             guard let text = try? NSAttributedString(
                 data: data, options: [.documentType: type], documentAttributes: nil
             ) else { throw ImportError.unreadable(url.lastPathComponent) }
@@ -419,6 +471,7 @@ enum ImportService {
 
         guard let first = headings.first else {
             add(title: String(localized: "Без названия"), from: 0, to: lines.count)
+            book.isUndivided = true
             return book
         }
         // Текст до первой главы (кроме названия книги) не теряем
@@ -463,6 +516,7 @@ enum ImportService {
     private static func normalized(_ source: NSAttributedString) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let body = TextScale.bodySize(in: source, current: 12)
+        let headings = visualHeadings(in: source, body: body)
         source.enumerateAttributes(in: NSRange(location: 0, length: source.length)) { attrs, range, _ in
             let text = (source.string as NSString).substring(with: range)
                 .replacingOccurrences(of: "\u{FFFC}", with: "")
@@ -477,10 +531,33 @@ enum ImportService {
             if let underline = attrs[.underlineStyle] as? Int, underline != 0 { new[.underlineStyle] = underline }
             if let level = (attrs[.paragraphStyle] as? NSParagraphStyle)?.headerLevel, level > 0 {
                 new[MarkdownText.headingLevel] = level
+            } else if let heading = headings.first(where: { NSLocationInRange(range.location, $0.range) }) {
+                new[MarkdownText.headingLevel] = heading.level
             }
             result.append(NSAttributedString(string: text, attributes: new))
         }
         return result
+    }
+
+    /// Word, Pages и LibreOffice не сообщают, что строка — заголовок, поэтому узнаём её по виду:
+    /// короткий абзац, целиком набранный крупнее основного текста. Самый крупный размер — уровень 1.
+    private static func visualHeadings(in text: NSAttributedString,
+                                       body: CGFloat) -> [(range: NSRange, level: Int)] {
+        let string = text.string as NSString
+        var found: [(range: NSRange, size: CGFloat)] = []
+        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length),
+                                   options: .byParagraphs) { sub, range, _, _ in
+            let line = (sub ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty, line.count <= 90 else { return }
+            var smallest = CGFloat.greatestFiniteMagnitude
+            text.enumerateAttribute(.font, in: range) { value, part, _ in
+                guard !string.substring(with: part).trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                smallest = min(smallest, (value as? NSFont)?.pointSize ?? body)
+            }
+            if smallest < .greatestFiniteMagnitude, smallest >= body * 1.15 { found.append((range, smallest)) }
+        }
+        let sizes = Set(found.map { $0.size.rounded() }).sorted(by: >)
+        return found.map { item in (item.range, (sizes.firstIndex(of: item.size.rounded()) ?? 0) + 1) }
     }
 
     // MARK: - Запись в базу
