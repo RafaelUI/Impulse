@@ -21,7 +21,6 @@
 		124A08C62F547E0E0070504C /* Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = 124A08C52F547E090070504C /* Search.swift */; };
 		126525A62F752AA800C12568 /* AppleSignInManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 126525A52F752AA800C12568 /* AppleSignInManager.swift */; };
 		126525A82F75353900C12568 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 126525A72F75353900C12568 /* PrivacyInfo.xcprivacy */; };
-		1267BBB62F654D5200867B1D /* KeyboardShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1267BBB52F654D5200867B1D /* KeyboardShortcuts.swift */; };
 		12AA06B12FF0000000000001 /* HarrierEmbedder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA06B02FF0000000000001 /* HarrierEmbedder.swift */; };
 		12AA06B32FF0000000000001 /* MLXEmbedders in Frameworks */ = {isa = PBXBuildFile; productRef = 12AA06B22FF0000000000001 /* MLXEmbedders */; };
 		12AA06C12FF0000000000001 /* ImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AA06C02FF0000000000001 /* ImportService.swift */; };
@@ -64,7 +63,6 @@
 		124C4A3E2F6980A2000D382F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; name = Info.plist; path = Impulse/Info.plist; sourceTree = "<group>"; };
 		126525A52F752AA800C12568 /* AppleSignInManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSignInManager.swift; sourceTree = "<group>"; };
 		126525A72F75353900C12568 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
-		1267BBB52F654D5200867B1D /* KeyboardShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardShortcuts.swift; sourceTree = "<group>"; };
 		12AA06B02FF0000000000001 /* HarrierEmbedder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarrierEmbedder.swift; sourceTree = "<group>"; };
 		12AA06C02FF0000000000001 /* ImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportService.swift; sourceTree = "<group>"; };
 		12AA06D02FF0000000000001 /* VectorStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VectorStore.swift; sourceTree = "<group>"; };
@@ -163,7 +161,6 @@
 				121342F02F50461200B85F30 /* DataBase.swift */,
 				1212476C2F5D61CC006EA54A /* ProjectSearchView.swift */,
 				121247A82F5EDA08006EA54A /* ExportService.swift */,
-				1267BBB52F654D5200867B1D /* KeyboardShortcuts.swift */,
 				126525A52F752AA800C12568 /* AppleSignInManager.swift */,
 				CC0000002FA0000000000001 /* ConstellationView.swift */,
 				127F22992FE0DCC300B3088E /* LitNeuron */,
@@ -297,7 +294,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				121343062F505E9100B85F30 /* NovelWorkspaceView.swift in Sources */,
-				1267BBB62F654D5200867B1D /* KeyboardShortcuts.swift in Sources */,
 				12232AAC2F60299B001D8938 /* LanguageManager.swift in Sources */,
 				121247272F5B486F006EA54A /* WordScreen.swift in Sources */,
 				126525A62F752AA800C12568 /* AppleSignInManager.swift in Sources */,

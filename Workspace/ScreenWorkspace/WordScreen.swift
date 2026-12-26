@@ -285,10 +285,14 @@ struct SceneListView: View {
 
 struct SceneEditorView: View {
     @Bindable var scene: ScreenScene
+    var onOpenRole: (ScreenRole) -> Void = { _ in }
     @Environment(\.modelContext) private var modelContext
     @AppStorage("editorFontSize") private var fontSize: Double = 17
     @AppStorage("editorPadding")  private var editorPadding: Double = 30
     @AppStorage("editorNarrowColumn") private var narrowColumn = true
+    /// Запоминается между запусками. Не @AppStorage: его изменения не анимируются.
+    @State private var showPanel = UserDefaults.standard.bool(forKey: Self.panelKey)
+    private static let panelKey = "scenePanelShown"
     @Environment(\.locale) private var locale
 
     // Локальный индекс активной вариации (синхронизируется с моделью)
@@ -311,6 +315,63 @@ struct SceneEditorView: View {
     }
 
     var body: some View {
+        HStack(spacing: 0) {
+            editor
+            if showPanel {
+                ScenePanel(scene: scene, variation: activeIndex, onOpenRole: onOpenRole)
+                    .id(scene.persistentModelID)
+                    .sidePanel()
+            }
+        }
+        .background(Color("Editor"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                GlassToolbarGroup {
+                    Button {
+                        withAnimation(.sidePanel) { showPanel.toggle() }
+                        UserDefaults.standard.set(showPanel, forKey: Self.panelKey)
+                    } label: {
+                        GlassToolbarIcon("sidebar.right", isActive: showPanel, size: 36, glass: false)
+                    }
+                    .buttonStyle(PressButtonStyle())
+                    .help("О сцене (⌘I)")
+                    .keyboardShortcut("i", modifiers: .command)
+
+                    Button {
+                        FocusWindowManager.shared.open(
+                            value: FocusEditorValue(kind: .scene, id: scene.id),
+                            modelContainer: modelContext.container
+                        )
+                    } label: {
+                        GlassToolbarIcon("arrow.up.left.and.arrow.down.right", size: 36, glass: false)
+                    }
+                    .buttonStyle(PressButtonStyle())
+                    .help("Открыть в окне фокуса (⌘⇧F)")
+                    .keyboardShortcut("f", modifiers: [.command, .shift])
+                }
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .onChange(of: activeIndex) { _, newIndex in
+            scene.activeVariationIndex = newIndex
+            try? modelContext.save()
+        }
+        .onChange(of: currentText.wrappedValue) { _, _ in
+            scene.updatedAt = Date()
+            ActivityLog.record(scene.project?.id)
+            DeferredSave.schedule(modelContext)
+        }
+        .onChange(of: scene.persistentModelID) { _, _ in
+            // При смене сцены восстанавливаем последний активный индекс
+            activeIndex = min(scene.activeVariationIndex, max(0, scene.variations.count - 1))
+        }
+        .onAppear {
+            scene.materializeVariationsIfNeeded()
+            activeIndex = min(scene.activeVariationIndex, max(0, scene.variations.count - 1))
+        }
+    }
+
+    private var editor: some View {
         VStack(spacing: 0) {
             // Вкладки вариаций — над текстом сцены (в тулбаре их прятал overflow)
             SceneVariationTabBar(
@@ -336,40 +397,6 @@ struct SceneEditorView: View {
             )
             .id(activeVariationID)
             .background(Color("Editor"))
-        }
-        .background(Color("Editor"))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    FocusWindowManager.shared.open(
-                        value: FocusEditorValue(kind: .scene, id: scene.id),
-                        modelContainer: modelContext.container
-                    )
-                } label: {
-                    GlassToolbarIcon("arrow.up.left.and.arrow.down.right")
-                }
-                .buttonStyle(PressButtonStyle())
-                .help("Открыть в окне фокуса (⌘⇧F)")
-                .keyboardShortcut("f", modifiers: [.command, .shift])
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
-        .onChange(of: activeIndex) { _, newIndex in
-            scene.activeVariationIndex = newIndex
-            try? modelContext.save()
-        }
-        .onChange(of: currentText.wrappedValue) { _, _ in
-            scene.updatedAt = Date()
-            ActivityLog.record(scene.project?.id)
-            DeferredSave.schedule(modelContext)
-        }
-        .onChange(of: scene.persistentModelID) { _, _ in
-            // При смене сцены восстанавливаем последний активный индекс
-            activeIndex = min(scene.activeVariationIndex, max(0, scene.variations.count - 1))
-        }
-        .onAppear {
-            scene.materializeVariationsIfNeeded()
-            activeIndex = min(scene.activeVariationIndex, max(0, scene.variations.count - 1))
         }
     }
 
@@ -400,16 +427,20 @@ struct SceneVariationTabBar: View {
     let onDelete: (Int) -> Void
 
     var body: some View {
-        tabs
-            .padding(.horizontal, 4)
-            .frame(height: 40)
-            .glassCapsule()
+        // В тесноте, например рядом с панелью «О сцене», остаются одни номера
+        ViewThatFits(in: .horizontal) {
+            tabs(isCompact: false)
+            tabs(isCompact: true)
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 40)
+        .glassCapsule()
     }
 
-    private var tabs: some View {
+    private func tabs(isCompact: Bool) -> some View {
         HStack(spacing: 4) {
             ForEach(Array(variations.enumerated()), id: \.element.id) { index, _ in
-                variationTab(index: index)
+                variationTab(index: index, isCompact: isCompact)
             }
 
             if variations.count < 6 {
@@ -449,18 +480,20 @@ struct SceneVariationTabBar: View {
     }
 
     @ViewBuilder
-    private func variationTab(index: Int) -> some View {
+    private func variationTab(index: Int, isCompact: Bool) -> some View {
         let isActive = index == activeIndex
 
         HStack(spacing: 3) {
             Button(action: { activeIndex = index }) {
                 // Название в данных всегда «Variation N», показываем его на языке приложения
-                Text("Вариация \(index + 1)")
+                (isCompact ? Text(verbatim: "\(index + 1)") : Text("Вариация \(index + 1)"))
                     .font(.system(size: 14, weight: isActive ? .semibold : .regular))
                     .foregroundStyle(isActive ? Color("AccentColor") : Color("SecondaryText"))
                     .lineLimit(1)
             }
             .buttonStyle(.plain)
+            .help("Вариация \(index + 1)")
+            .accessibilityLabel(Text("Вариация \(index + 1)"))
 
             if variations.count > 1 {
                 Button(action: { requestDelete(index) }) {

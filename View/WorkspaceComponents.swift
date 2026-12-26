@@ -140,6 +140,49 @@ extension View {
     }
 }
 
+// MARK: - Панель справа от текста
+//
+// Зеркальная пара к списку слева: тот же тон, скругление и линия по контуру.
+
+private struct SidePanelContour: Shape {
+    let radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let left = rect.minX + 0.5
+        let top = rect.minY - 0.5
+        let bottom = rect.maxY - 0.5
+        var path = Path()
+        path.move(to: CGPoint(x: left + radius, y: top))
+        path.addArc(tangent1End: CGPoint(x: left, y: top),
+                    tangent2End: CGPoint(x: left, y: bottom), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: left, y: bottom),
+                    tangent2End: CGPoint(x: left + radius, y: bottom), radius: radius)
+        return path
+    }
+}
+
+extension View {
+    /// Панель выезжает из-за правого края окна. Показывать и прятать внутри `withAnimation(.sidePanel)`,
+    /// причём состояние должно быть в @State: изменения @AppStorage не анимируются.
+    func sidePanel(width: CGFloat = 280) -> some View {
+        let radius = Theme.Radius.large
+        return self
+            .frame(width: width)
+            .background(Theme.Palette.background)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius))
+            .overlay {
+                SidePanelContour(radius: radius)
+                    .stroke(Theme.Palette.border, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .transition(.move(edge: .trailing))
+    }
+}
+
+extension Animation {
+    static let sidePanel = Animation.smooth(duration: 0.32)
+}
+
 // MARK: - Строка списка: отступы, выделение, наведение
 
 private struct ListRowSelection: ViewModifier {

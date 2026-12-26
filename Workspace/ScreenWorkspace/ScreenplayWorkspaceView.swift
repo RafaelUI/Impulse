@@ -11,7 +11,6 @@ struct ScreenplayWorkspace: View {
     @State private var selectedEvent: UUID? = nil
     @State private var search = ProjectSearch()
 
-    @State private var showSceneInfo = false
     @Environment(\.dismiss) private var dismiss
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
@@ -158,19 +157,6 @@ struct ScreenplayWorkspace: View {
             if newModule != .screenplay { /* сохраняем selectedScene для навигации */ }
         }
         .background(WindowStyler(token: "\(String(describing: selectedModule))|\(String(describing: columnVisibility))").frame(width: 0, height: 0))
-        .sheet(isPresented: $showSceneInfo) {
-            if let scene = selectedScene {
-                SceneInfoView(scene: scene, project: project)
-                    .frame(minWidth: 640, idealWidth: 720, minHeight: 460)
-            }
-        }
-        .background {
-            if selectedScene != nil && selectedModule == .screenplay {
-                Button("") { showSceneInfo = true }
-                    .keyboardShortcut("i", modifiers: .command)
-                    .hidden()
-            }
-        }
     }
 
     /// Фон справа от списка: он же виден за скруглёнными углами панели.
@@ -206,7 +192,10 @@ struct ScreenplayWorkspace: View {
         switch selectedModule {
         case .screenplay:
             if let scene = selectedScene {
-                SceneEditorView(scene: scene)
+                SceneEditorView(scene: scene) { role in
+                    selectedRole = role
+                    selectedModule = .roles
+                }
             } else if (project.scenes ?? []).isEmpty {
                 Theme.Palette.editor
             } else {

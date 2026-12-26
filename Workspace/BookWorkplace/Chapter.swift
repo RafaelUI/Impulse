@@ -653,13 +653,9 @@ struct ChapterEditorView: View {
 
                 // ── Боковая панель ────────────────────────────────
                 if showPanel {
-                    Rectangle()
-                        .fill(Color("Border"))
-                        .frame(width: 0.5)
                     ChapterSidePanel(chapter: chapter, selectedTab: $selectedPanelTab,
                                      cursor: cursor, onOpenPassage: onOpenPassage)
-                        .frame(width: 280)
-                        .transition(.move(edge: .trailing))
+                        .sidePanel()
                 }
             }
         }
@@ -668,7 +664,7 @@ struct ChapterEditorView: View {
             ToolbarItem(placement: .primaryAction) {
                 GlassToolbarGroup {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
+                        withAnimation(.sidePanel) {
                             showPanel.toggle()
                         }
                     } label: {
