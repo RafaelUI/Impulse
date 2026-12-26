@@ -98,13 +98,6 @@ nonisolated struct ChunkWithParent: Sendable {
     let range: NSRange
 }
 
-// MARK: - Search Mode
-
-enum SearchMode: String, CaseIterable {
-    case semantic = "По смыслу"
-    case keyword  = "По словам"
-    case combined = "Комбинированный"}
-
 // MARK: - Embedding Service
 
 @MainActor
@@ -118,7 +111,6 @@ final class EmbeddingService: ObservableObject {
     private(set) var calibration = ModelCalibration.fallback
 
     @Published var isReady = false
-    @Published var isSearching = false
 
     /// Книги, которые сейчас есть в базе. nil — список ещё не получен.
     private var existingProjects: Set<UUID>? = nil
@@ -141,130 +133,6 @@ final class EmbeddingService: ObservableObject {
         } catch {
             print("🔎HARRIER load error = \(error)")
         }
-    }
-
-    // MARK: - Главный метод поиска
-
-    func search(query: String, in project: WritingProject, mode: SearchMode = .combined) async -> [SearchResult] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return [] }
-
-        isSearching = true
-        defer { isSearching = false }
-
-        switch mode {
-        case .keyword:
-            return keywordSearch(query: q, in: project)
-        case .semantic:
-            return await semanticSearch(query: q, in: project)
-        case .combined:
-            // Запускаем оба параллельно, затем объединяем
-            async let semantic = semanticSearch(query: q, in: project)
-            let keyword = keywordSearch(query: q, in: project)
-            let semResults = await semantic
-            return merge(semantic: semResults, keyword: keyword)
-        }
-    }
-
-    // MARK: - Semantic Search (главы + персонажи)
-
-    func semanticSearch(query: String, in project: WritingProject) async -> [SearchResult] {
-        guard isReady else { return [] }
-        guard let queryEmbedding = await embed(text: query, isQuery: true) else { return [] }
-
-        var results: [SearchResult] = []
-        let chunkSlot = VectorSlot(project: project.id, kind: .chunk)
-        let cardSlot = VectorSlot(project: project.id, kind: .card)
-        var chunkTexts: [String] = []
-        var cardTexts: [String] = []
-
-        for chapter in project.chapters ?? [] {
-            let text = [chapter.title, chapter.text].filter { !$0.isEmpty }.joined(separator: " ")
-            guard !text.isEmpty else { continue }
-
-            let chunks = await chunkText(text)
-            chunkTexts += chunks.map(\.chunkText)
-            var bestScore: Float = 0
-            var bestChunkText = ""
-            for chunk in chunks {
-                guard let emb = await vector(for: chunk.chunkText, slot: chunkSlot) else { continue }
-                let score = cosineSimilarity(queryEmbedding, emb)
-                if score > bestScore { bestScore = score; bestChunkText = chunk.chunkText }
-            }
-
-            if bestScore > calibration.searchThreshold {
-                results.append(SearchResult(
-                    type: .chapter,
-                    title: chapter.title.isEmpty ? "Без названия" : chapter.title,
-                    snippet: String(bestChunkText.prefix(150)),
-                    score: bestScore,
-                    chapter: chapter
-                ))
-            }
-        }
-
-        for character in project.characters ?? [] {
-            let text = [character.name, character.role, character.biography,
-                        character.appearance, character.plotRole]
-                .filter { !$0.isEmpty }.joined(separator: " ")
-            guard !text.isEmpty else { continue }
-            cardTexts.append(text)
-            guard let emb = await vector(for: text, slot: cardSlot) else { continue }
-            let score = cosineSimilarity(queryEmbedding, emb)
-            if score > calibration.searchThreshold {
-                let snippet = [character.role, character.biography].first(where: { !$0.isEmpty }) ?? ""
-                results.append(SearchResult(
-                    type: .character,
-                    title: character.name,
-                    snippet: String(snippet.prefix(120)),
-                    score: score,
-                    character: character
-                ))
-            }
-        }
-
-        // У сценария глав нет, его фрагменты читает другой поиск — их не трогаем
-        if !chunkTexts.isEmpty { await finishPass(chunkSlot, texts: chunkTexts) }
-        await finishPass(cardSlot, texts: cardTexts)
-        return results.sorted { $0.score > $1.score }
-    }
-
-    // MARK: - Merge: объединение семантики и ключевых слов
-
-    private func merge(semantic: [SearchResult], keyword: [SearchResult]) -> [SearchResult] {
-        var merged: [String: SearchResult] = [:]
-
-        // Ключ для дедупликации — тип + заголовок (lower-cased для надёжности)
-        func key(_ r: SearchResult) -> String { "\(r.type.rawValue):\(r.title.lowercased())" }
-
-        for result in semantic {
-            merged[key(result)] = result
-        }
-
-        for result in keyword {
-            let k = key(result)
-            if let existing = merged[k] {
-                // Оба метода нашли один элемент — берём лучший score и дополнительно бустим
-                let combined = min(max(existing.score, result.score) + 0.05, 1.0)
-                merged[k] = SearchResult(
-                    type: existing.type,
-                    title: existing.title,
-                    snippet: existing.snippet.isEmpty ? result.snippet : existing.snippet,
-                    score: combined,
-                    chapter: existing.chapter,
-                    character: existing.character,
-                    worldResource: existing.worldResource ?? result.worldResource,
-                    worldConcept: existing.worldConcept ?? result.worldConcept,
-                    worldStructure: existing.worldStructure ?? result.worldStructure,
-                    worldMetaphysics: existing.worldMetaphysics ?? result.worldMetaphysics
-                )
-            } else {
-                // Только keyword нашёл (мироустройство, таймлайн) — включаем как есть
-                merged[k] = result
-            }
-        }
-
-        return merged.values.sorted { $0.score > $1.score }
     }
 
     // MARK: - Sentence-Aware Chunking with Overlap
@@ -308,9 +176,4 @@ final class EmbeddingService: ObservableObject {
     func cacheSize() async -> Int? { await embedder?.diskUsage() }
 
     func clearCache() async { await embedder?.clearCache() }
-
-    private func cosineSimilarity(_ a: [Float], _ b: [Float]) -> Float {
-        guard a.count == b.count else { return 0 }
-        return zip(a, b).reduce(0) { $0 + $1.0 * $1.1 }
-    }
 }
