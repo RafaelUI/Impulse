@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import AppKit
 
 // MARK: - Переход к месту в тексте
@@ -106,6 +107,8 @@ struct SimilarPlacesView: View {
 struct PassageCard: View {
     let passage: BookPassage
     let lineLimit: Int
+    /// Номер главы перед названием.
+    var number: Int? = nil
     let action: () -> Void
 
     @State private var isHovered = false
@@ -113,10 +116,13 @@ struct PassageCard: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs - 2) {
-                Text(passage.chapterTitle.isEmpty ? String(localized: "Без названия") : passage.chapterTitle)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.Palette.accent)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    if let number { Text(verbatim: "\(number)").monospacedDigit().opacity(0.7) }
+                    passage.chapterTitle.isEmpty ? Text("Без названия") : Text(verbatim: passage.chapterTitle)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.Palette.accent)
+                .lineLimit(1)
                 Text(verbatim: passage.text)
                     .font(.system(.callout, design: .serif))
                     .foregroundStyle(Theme.Palette.textPrimary)
@@ -146,7 +152,7 @@ struct PanelRelatedView: View {
     let chapter: Chapter
     /// Позиция курсора в тексте главы.
     let cursor: Int
-    let onOpen: (BookPassage) -> Void
+    let links: ChapterPanelLinks
 
     @ObservedObject private var service = EmbeddingService.shared
     @State private var content: RelatedContent? = nil
@@ -158,28 +164,25 @@ struct PanelRelatedView: View {
         let isReady: Bool
     }
 
+    /// Кто подходит к абзацу, но в главе ещё не отмечен.
+    private var newCharacters: [Character] {
+        let linked = Set((chapter.characters ?? []).map(\.id))
+        return (content?.characters ?? []).filter { !linked.contains($0.id) && !$0.isDeleted }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            if let content, !content.isEmpty {
-                if !content.passages.isEmpty {
-                    header("Похожие отрывки")
-                    ForEach(content.passages) { item in
-                        PassageCard(passage: item.passage, lineLimit: 5) { onOpen(item.passage) }
-                    }
-                }
-                if !content.characters.isEmpty {
-                    header("Персонажи")
-                    ForEach(content.characters, id: \.id) { character in
-                        CharacterRowView(character: character)
-                    }
-                }
+        VStack(alignment: .leading, spacing: Theme.Spacing.l - 4) {
+            if let content, !content.passages.isEmpty || !newCharacters.isEmpty {
+                if !newCharacters.isEmpty { suggestions }
+                if !content.passages.isEmpty { passages(content.passages) }
             } else {
                 Text(content == nil ? "Ищу связанные места..." : "К этому абзацу ничего близкого не нашлось.")
-                    .font(.subheadline)
+                    .font(.callout)
                     .foregroundStyle(Theme.Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         // Пауза перед поиском: пока человек печатает, задача отменяется и начинается заново.
         // Движение курсора внутри того же абзаца ничего не пересчитывает.
         .task(id: Trigger(chapterID: chapter.id,
@@ -194,11 +197,43 @@ struct PanelRelatedView: View {
         }
     }
 
+    private func passages(_ items: [RelatedPassage]) -> some View {
+        let order = (chapter.project?.chapters ?? []).sorted { $0.orderIndex < $1.orderIndex }
+        let numbers = Dictionary(order.enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { a, _ in a })
+        return VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            header("Похожие отрывки")
+            ForEach(items) { item in
+                PassageCard(passage: item.passage, lineLimit: 5, number: numbers[item.passage.chapterID]) {
+                    links.openPassage(item.passage)
+                }
+            }
+        }
+    }
+
+    private var suggestions: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+            header("Кто ещё мог бы здесь быть")
+            ForEach(newCharacters, id: \.id) { character in
+                HStack(spacing: Theme.Spacing.xs) {
+                    Button { links.openCharacter(character) } label: {
+                        HStack {
+                            CharacterRowView(character: character)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    ListHeaderButton(icon: "plus", foreground: Theme.Palette.accent, help: "Добавить в главу") {
+                        withAnimation(.easeOut(duration: 0.2)) { chapter.link(character) }
+                    }
+                }
+            }
+        }
+    }
+
     private func header(_ title: LocalizedStringKey) -> some View {
         Text(title)
-            .font(.system(size: 16, weight: .semibold))
+            .font(.callout.weight(.medium))
             .foregroundStyle(Theme.Palette.textSecondary)
-            .textCase(.uppercase)
-            .tracking(0.8)
     }
 }

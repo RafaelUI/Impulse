@@ -183,6 +183,7 @@ struct ProfileLinksSection<Content: View, Picker: View>: View {
 struct LinkChip: View {
     var number: Int? = nil
     var icon: String? = nil
+    var avatar: Avatar? = nil
     let title: String
     var hint: String = ""
     var onOpen: (() -> Void)? = nil
@@ -233,6 +234,7 @@ struct LinkChip: View {
                     .monospacedDigit()
                     .foregroundStyle(Theme.Palette.textSecondary)
             }
+            if let avatar { avatar.padding(.leading, -3) }
             if let icon {
                 Image(systemName: icon)
                     .font(.caption)

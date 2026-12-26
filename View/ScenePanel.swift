@@ -28,7 +28,10 @@ struct ScenePanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l - 4) {
-                statuses
+                StatusSwitch(status: scene.status) {
+                    scene.status = $0
+                    try? modelContext.save()
+                }
                 roles
                 ProfileTextSection(title: "Описание", text: saved($scene.sceneDescription), placeholder: "Описание сцены...")
                 ProfileTextSection(title: "Место", text: saved($scene.sceneLocations), placeholder: "Локации сцены...")
@@ -62,32 +65,6 @@ struct ScenePanel: View {
             text.wrappedValue = new
             DeferredSave.schedule(modelContext)
         })
-    }
-
-    // MARK: Статус
-
-    private var statuses: some View {
-        FlowLayout(spacing: 4) {
-            ForEach(ChapterStatus.allCases, id: \.self) { status in
-                let isOn = scene.status == status
-                Button {
-                    scene.status = status
-                    try? modelContext.save()
-                } label: {
-                    Text(LocalizedStringKey(status.rawValue))
-                        .font(.callout.weight(isOn ? .semibold : .regular))
-                        .foregroundStyle(isOn ? Theme.Palette.accent : Theme.Palette.textSecondary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(Capsule().fill(isOn ? Theme.Palette.accent.opacity(0.14) : .clear))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-            }
-        }
-        // Подпись первой кнопки — вровень с заголовками ниже
-        .padding(.leading, -10)
     }
 
     // MARK: Роли

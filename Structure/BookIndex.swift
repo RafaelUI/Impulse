@@ -224,7 +224,9 @@ extension EmbeddingService {
 
         var characters: [(Character, Float)] = []
         let cardSlot = VectorSlot(project: project.id, kind: .card)
-        for character in project.characters ?? [] {
+        // Отмеченных в главе автор и так знает: предлагаем остальных
+        let linked = Set((chapter.characters ?? []).map(\.id))
+        for character in project.characters ?? [] where !linked.contains(character.id) {
             let about = [character.role, character.biography, character.appearance, character.plotRole]
                 .filter { !$0.isEmpty }
             guard !about.isEmpty,

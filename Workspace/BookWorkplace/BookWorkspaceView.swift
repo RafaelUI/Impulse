@@ -210,7 +210,14 @@ struct BookWorkspace: View {
             }
         case .manuscript:
             if let chapter = selectedChapter {
-                ChapterEditorView(chapter: chapter, jump: $textJump, onOpenPassage: open)
+                ChapterEditorView(chapter: chapter, jump: $textJump, links: ChapterPanelLinks(
+                    openPassage: open,
+                    openCharacter: { character in
+                        selectedCharacter = character
+                        selectedModule = .characters
+                    },
+                    openLocation: { openWorld(.location($0)) }
+                ))
             } else if (project.chapters ?? []).isEmpty {
                 Theme.Palette.editor
             } else {
